@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // Builders shared by the hole and the garden: materials, the round door, a bench, a lantern.
 // Everything is primitives, soft and a little chunky, in the manner of the films' Hobbiton.
@@ -28,8 +29,38 @@ export const shadowed = <T extends THREE.Object3D>(o: T, cast = true, receive = 
   return o;
 };
 
-export const boxMesh = (w: number, h: number, d: number, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh =>
+/** A box with soft bevelled edges: the radius is about a tenth of its smallest side. */
+export const boxMesh = (w: number, h: number, d: number, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh => {
+  const r = Math.min(0.04, Math.min(w, h, d) * 0.12);
+  return place(new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), material), x, y, z);
+};
+
+/** A plain box, for pieces that butt against each other (walls, piers): bevels would leave lit grooves. */
+export const slab = (w: number, h: number, d: number, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh =>
   place(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material), x, y, z);
+
+let shadowTex: THREE.CanvasTexture | null = null;
+/** A soft dark disc to set under a piece of furniture, so it sits on the floor instead of floating. */
+export const contactShadow = (w: number, d: number, x = 0, z = 0, strength = 0.45, y = 0.004): THREE.Mesh => {
+  if (!shadowTex) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext('2d')!;
+    const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+    g.addColorStop(0, 'rgba(0,0,0,1)');
+    g.addColorStop(0.55, 'rgba(0,0,0,0.55)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    shadowTex = new THREE.CanvasTexture(canvas);
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.3, d * 1.3), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: strength, depthWrite: false, color: '#1a1008' }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, y, z);
+  m.renderOrder = 1;
+  m.raycast = () => {};
+  return m;
+};
 
 export const cylMesh = (rTop: number, rBot: number, h: number, material: THREE.Material, x = 0, y = 0, z = 0, seg = 16): THREE.Mesh =>
   place(new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, seg), material), x, y, z);

@@ -41,6 +41,8 @@ void main() {
   vec3 col = mix(vec3(1.0, 0.25, 0.02), vec3(1.0, 0.75, 0.2), smoothstep(0.1, 0.8, body));
   col = mix(col, vec3(1.0, 0.95, 0.75), smoothstep(0.7, 1.0, body) * (1.0 - uv.y));
   gl_FragColor = vec4(col * body * 1.6, body);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }
 `;
 

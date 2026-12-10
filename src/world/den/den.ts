@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 import {
-  BRASS, DARK_WOOD, IRON, OAK, archHole, bookStack, boxMesh, candle, candlestick, circleHole, cylMesh, lantern, mat,
-  pipe, place, roundDoor, shadowed, sphereMesh, vaultBeam, vaultCeiling, vaultProfile, wallShape,
+  BRASS, DARK_WOOD, IRON, OAK, archHole, bookStack, boxMesh, candle, candlestick, circleHole, contactShadow, cylMesh, lantern, mat,
+  pipe, place, roundDoor, shadowed, slab, sphereMesh, vaultBeam, vaultCeiling, vaultProfile, wallShape,
 } from '../build';
 import { PALETTES } from '../palette';
 import { bookRow, brick, mountainMap, parchment, plaster, rug, shireMap, signboard, windowView, wood } from '../textures';
@@ -42,6 +42,10 @@ export class Den implements World {
     const s = this.scene;
     s.background = new THREE.Color('#0a0604');
     s.add(this.hemi);
+    // a cool rim from the hall end, so the furniture stands off the walls
+    const rim = new THREE.DirectionalLight('#9fb8d8', 0.35);
+    rim.position.set(2, 2, -6);
+    s.add(rim);
     this.windowGlow = new THREE.MeshBasicMaterial({ map: windowView('#9fb8d8', '#5d8a3a', '#e8c9a0') });
     this.buildStudy();
     this.buildHall();
@@ -76,7 +80,7 @@ export class Den implements World {
     const pal = PALETTES[t];
     this.night = pal.night;
     this.windowLight.color.copy(pal.windowLight);
-    this.windowLight.intensity = pal.windowIntensity * 36;
+    this.windowLight.intensity = pal.windowIntensity * 16;
     this.daylight.color.copy(pal.windowLight);
     this.daylight.intensity = pal.windowIntensity * 0.18;
     this.windowGlow.map = windowView('#' + pal.sky.getHexString(), t === 'night' ? '#16281a' : '#5d8a3a', '#' + pal.horizon.getHexString());
@@ -203,7 +207,7 @@ export class Den implements World {
     for (const [x0, x1] of runs) {
       const len = x1 - x0;
       const mid = (x0 + x1) / 2;
-      g.add(boxMesh(len, height, 0.03, panel, mid, height / 2, 0));
+      g.add(slab(len, height, 0.03, panel, mid, height / 2, 0));
       g.add(boxMesh(len, 0.06, 0.05, rail, mid, height - 0.03, 0.01));
       g.add(boxMesh(len, 0.08, 0.05, rail, mid, 0.04, 0.01));
       for (let px = x0 + 0.5; px < x1 - 0.1; px += 0.5) g.add(boxMesh(0.04, height - 0.1, 0.045, rail, px, height / 2, 0.01));
@@ -240,7 +244,7 @@ export class Den implements World {
     const panelTex = wood('#6e4322', '#3e2410', 1, 1);
     const panel = mat('#ffffff', { map: panelTex, roughness: 0.8 });
     [HX - HW / 2, HX + HW / 2].forEach((x, i) => {
-      const w = boxMesh(0.04, HWALL, len, panel, x, HWALL / 2, zc);
+      const w = slab(0.04, HWALL, len, panel, x, HWALL / 2, zc);
       w.receiveShadow = true;
       s.add(w);
       s.add(boxMesh(0.06, 0.06, len, DARK_WOOD, x + (i ? -0.02 : 0.02), HWALL - 0.03, zc));
@@ -338,10 +342,10 @@ export class Den implements World {
     ceil.rotation.x = Math.PI / 2;
     ceil.position.set(xc, 1.5, PZ);
     s.add(ceil);
-    const back = boxMesh(0.05, 1.5, PW, plasterMat, PX1, 0.75, PZ);
+    const back = slab(0.05, 1.5, PW, plasterMat, PX1, 0.75, PZ);
     s.add(back);
-    s.add(boxMesh(depth, 1.5, 0.05, plasterMat, xc, 0.75, PZ - PW / 2));
-    s.add(boxMesh(depth, 1.5, 0.05, plasterMat, xc, 0.75, PZ + PW / 2));
+    s.add(slab(depth, 1.5, 0.05, plasterMat, xc, 0.75, PZ - PW / 2));
+    s.add(slab(depth, 1.5, 0.05, plasterMat, xc, 0.75, PZ + PW / 2));
     // shelves on the back wall, laden
     const shelfMat = OAK;
     const cheese = mat('#e9c76a', { roughness: 0.8 });
@@ -387,12 +391,12 @@ export class Den implements World {
     const bx = W / 2 - 0.25, bz = 0.5;
     // two piers and a lintel leave the opening of the grate
     const breast = new THREE.Group();
-    breast.add(boxMesh(0.5, PEAK - 0.1, 0.4, brickMat, 0, (PEAK - 0.1) / 2, -0.55));
-    breast.add(boxMesh(0.5, PEAK - 0.1, 0.4, brickMat, 0, (PEAK - 0.1) / 2, 0.55));
-    breast.add(boxMesh(0.5, PEAK - 0.1 - 0.72, 0.7, brickMat, 0, 0.72 + (PEAK - 0.1 - 0.72) / 2, 0));
-    breast.add(boxMesh(0.06, 0.72, 0.7, mat('#15100c', { roughness: 1 }), 0.2, 0.36, 0));
-    breast.add(boxMesh(0.5, 0.72, 0.03, mat('#15100c', { roughness: 1 }), 0, 0.36, -0.35));
-    breast.add(boxMesh(0.5, 0.72, 0.03, mat('#15100c', { roughness: 1 }), 0, 0.36, 0.35));
+    breast.add(slab(0.5, PEAK - 0.1, 0.4, brickMat, 0, (PEAK - 0.1) / 2, -0.55));
+    breast.add(slab(0.5, PEAK - 0.1, 0.4, brickMat, 0, (PEAK - 0.1) / 2, 0.55));
+    breast.add(slab(0.5, PEAK - 0.1 - 0.72, 0.7, brickMat, 0, 0.72 + (PEAK - 0.1 - 0.72) / 2, 0));
+    breast.add(slab(0.06, 0.72, 0.7, mat('#15100c', { roughness: 1 }), 0.2, 0.36, 0));
+    breast.add(slab(0.5, 0.72, 0.03, mat('#15100c', { roughness: 1 }), 0, 0.36, -0.35));
+    breast.add(slab(0.5, 0.72, 0.03, mat('#15100c', { roughness: 1 }), 0, 0.36, 0.35));
     breast.position.set(bx, 0, bz);
     shadowed(breast, true, true);
     s.add(breast);
@@ -484,6 +488,7 @@ export class Den implements World {
     rugMesh.position.set(bx - 1.1, 0.012, bz);
     rugMesh.receiveShadow = true;
     s.add(rugMesh);
+    s.add(contactShadow(0.9, 0.9, bx - 1.0, bz - 1.1), contactShadow(0.9, 0.9, bx - 1.0, bz + 1.15));
     const chairA = this.armchair(bx - 1.0, bz - 1.1, -Math.PI / 2 + 0.5, '#6a3a2a');
     const chairB = this.armchair(bx - 1.0, bz + 1.15, -Math.PI / 2 - 0.5, '#3a5a3a');
     this.look(chairA, 'An armchair', 'Bilbo’s, by the dent in it. The other is for a wizard, who fills it and the room.', undefined, undefined, 3);
@@ -493,6 +498,7 @@ export class Den implements World {
     s.add(cylMesh(0.03, 0.05, 0.5, OAK, tableX, 0.25, tableZ, 10));
     s.add(cylMesh(0.14, 0.14, 0.02, OAK, tableX, 0.01, tableZ, 12));
     this.colliders.push(post(tableX, tableZ, 0.32));
+    s.add(contactShadow(0.7, 0.7, tableX, tableZ, 0.3));
     // tea: a pot, two cups and seed cake with a bite out of one
     const china = mat('#f2ead8', { roughness: 0.4 });
     const pot = sphereMesh(0.08, china, tableX - 0.08, 0.6, tableZ, 14);
@@ -534,6 +540,7 @@ export class Den implements World {
       this.look(case_, 'The bookshelves', 'Elvish grammars, a history of the Shire in six volumes, maps that do not agree with each other, and three copies of a book about dwarves that Bilbo keeps meaning to return.', undefined, undefined, 3);
     }
     this.colliders.push(box(-1.6, -D / 2 + 0.2, 3.4, 0.4));
+    s.add(contactShadow(3.4, 0.5, -1.6, -D / 2 + 0.25, 0.4));
     // and a stack or two on the floor
     const stack = bookStack(5);
     stack.position.set(0.3, 0, -D / 2 + 0.35);
@@ -576,6 +583,7 @@ export class Den implements World {
     shadowed(chest);
     s.add(chest);
     this.colliders.push(box(W / 2 - 0.5, -D / 2 + 0.5, 0.85, 0.6));
+    s.add(contactShadow(0.8, 0.6, W / 2 - 0.5, -D / 2 + 0.5), contactShadow(0.4, 0.4, standX, standZ, 0.35));
     this.look(chest, 'An old chest', 'Inside, under a travelling blanket: a small sword that once glowed blue when goblins were near, and a shirt of silver rings folded up like nothing at all. He is not sure he should have either.', undefined, undefined, 3);
 
     this.desk();
@@ -630,6 +638,7 @@ export class Den implements World {
     shadowed(g);
     s.add(g);
     this.colliders.push(box(dx, dz, 1.6, 0.85));
+    s.add(contactShadow(1.5, 0.8, dx, dz, 0.5), contactShadow(0.5, 0.5, dx, 0.95, 0.35));
 
     // the chair, a round-backed wooden one, facing the desk
     const chair = new THREE.Group();

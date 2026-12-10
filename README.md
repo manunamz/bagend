@@ -60,7 +60,8 @@ Outside, the door is set in the face of the Hill with a window either side. The 
 - `src/world/palette.ts`: the three lights of the day.
 - `src/world/den/`: the hole: hall, study, pantry, furniture, and the fire.
 - `src/world/garden/`: the garden: the terrain formula the page and the shaders share, instanced grass, the sky dome, the house front, path, fence and beds, the Party Field, the Water, and the fireflies, butterflies and smoke.
-- `scripts/`: the icon renderer and the screenshot script used to check the rooms.
+- `scripts/`: the icon renderer, the demo recorder and the screenshot tour used to check the rooms.
+- `docs/style-rules.md`: the look, as a list of terms every prop is built and judged by, and which of them the hole applies: bevelled boxes, contact shadows, a rim light, haze, a gentle bloom on desktop.
 
 ## References
 

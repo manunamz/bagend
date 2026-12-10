@@ -31,19 +31,19 @@ const c = (hex: string) => new THREE.Color(hex);
 export const PALETTES: Record<TimeOfDay, Palette> = {
   golden: {
     sunDir: v(-0.7, 0.28, 0.55), sun: c('#ffd59a'), sunIntensity: 3.2,
-    sky: c('#9fb8d8'), zenith: c('#4f7bb8'), horizon: c('#f3c88f'), ground: c('#4a5a2a'), hemi: 1.3,
-    fog: c('#e8c9a0'), fogNear: 30, fogFar: 170, night: 0, clouds: 0.5,
+    sky: c('#9fb8d8'), zenith: c('#1f4a8e'), horizon: c('#e8a85c'), ground: c('#4a5a2a'), hemi: 1.3,
+    fog: c('#d4b088'), fogNear: 30, fogFar: 170, night: 0, clouds: 0.5,
     windowLight: c('#ffd08a'), windowIntensity: 2.6,
   },
   day: {
     sunDir: v(-0.45, 0.8, 0.3), sun: c('#fff5e0'), sunIntensity: 3.4,
-    sky: c('#a8c8ee'), zenith: c('#2f6fd0'), horizon: c('#d6e6f5'), ground: c('#58702e'), hemi: 1.1,
+    sky: c('#a8c8ee'), zenith: c('#2256b8'), horizon: c('#c8dcf0'), ground: c('#58702e'), hemi: 1.1,
     fog: c('#c9dcef'), fogNear: 50, fogFar: 240, night: 0, clouds: 0.8,
     windowLight: c('#fff0d0'), windowIntensity: 3.0,
   },
   night: {
     sunDir: v(0.4, 0.55, -0.5), sun: c('#9ab0e0'), sunIntensity: 1.5,
-    sky: c('#2a3658'), zenith: c('#050913'), horizon: c('#2a3350'), ground: c('#14221a'), hemi: 0.75,
+    sky: c('#2a3658'), zenith: c('#04070f'), horizon: c('#1c2440'), ground: c('#14221a'), hemi: 0.75,
     fog: c('#182238'), fogNear: 25, fogFar: 150, night: 1, clouds: 0.25,
     windowLight: c('#8aa0d0'), windowIntensity: 0.5,
   },

@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 import { Audio } from './audio';
 import { Interact } from './interact';
@@ -40,8 +44,28 @@ renderer.toneMappingExposure = 1.05;
 const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 400);
 const titleCamera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
 
+// a gentle bloom on desktop: the fire, the candles, the lanterns and the sun catch it
+const composer = small ? null : new EffectComposer(renderer);
+const renderPass = new RenderPass(new THREE.Scene(), camera);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.25, 0.4, 1.0);
+if (composer) {
+  composer.addPass(renderPass);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+}
+const draw = (scene: THREE.Scene, cam: THREE.PerspectiveCamera) => {
+  if (!composer) {
+    renderer.render(scene, cam);
+    return;
+  }
+  renderPass.scene = scene;
+  renderPass.camera = cam;
+  composer.render();
+};
+
 const resize = () => {
   renderer.setSize(innerWidth, innerHeight, false);
+  composer?.setSize(innerWidth, innerHeight);
   camera.aspect = titleCamera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   titleCamera.updateProjectionMatrix();
@@ -281,14 +305,14 @@ const frame = () => {
     titleCamera.lookAt(0, 1.1, -0.3);
     garden.update(dt, time, titleCamera);
     garden.updateExtra(dt, time);
-    renderer.render(garden.scene, titleCamera);
+    draw(garden.scene, titleCamera);
     return;
   }
   if (!menuOpen) player.update(dt, world);
   world.update(dt, time, camera);
   if (room === 'garden') garden.updateExtra(dt, time);
   if (!seatedOn && !menuOpen) hud.setLook(interact.update(camera));
-  renderer.render(world.scene, camera);
+  draw(world.scene, camera);
 };
 frame();
 

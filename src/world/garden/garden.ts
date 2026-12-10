@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { BRASS, DARK_WOOD, IRON, OAK, bench, boxMesh, cylMesh, mat, place, roundDoor, shadowed, sphereMesh } from '../build';
+import { BRASS, DARK_WOOD, IRON, OAK, bench, boxMesh, contactShadow, cylMesh, mat, place, roundDoor, shadowed, sphereMesh } from '../build';
 import { PALETTES, Palette } from '../palette';
 import { brick, canvasTexture, plaster, signboard, stone } from '../textures';
 import { Collider, Interactable, Seat, TimeOfDay, World, box, post } from '../types';
@@ -16,9 +16,9 @@ import { heightAt, makeFacePatch, makeGround, normalAt } from './terrain';
 export type GardenHooks = { door(): void; sit(): void; say(text: string): void };
 
 const GRASS: Record<TimeOfDay, [string, string]> = {
-  golden: ['#2a5410', '#a9c43c'],
-  day: ['#1d5a0b', '#86c936'],
-  night: ['#10281a', '#4a7a5c'],
+  golden: ['#1f4a0c', '#8fb02e'],
+  day: ['#174e08', '#72b32a'],
+  night: ['#0b1f12', '#3a6a4a'],
 };
 
 export class Garden implements World {
@@ -30,6 +30,8 @@ export class Garden implements World {
   readonly benchSeat: Seat = { eye: new THREE.Vector3(2.4, 0.92, 0.85), look: new THREE.Vector3(2.9, 0.1, 9) };
   private sun = new THREE.DirectionalLight('#ffd59a', 3);
   private hemi = new THREE.HemisphereLight('#9fb8d8', '#4a5a2a', 0.9);
+  /** a cool light from the far side of the sun: a thin bright edge that lifts things off the grass */
+  private rim = new THREE.DirectionalLight('#a8c0e8', 0.6);
   private sky = new Sky();
   private grass: Grass;
   private fireflies = new Fireflies();
@@ -60,6 +62,7 @@ export class Garden implements World {
     this.sun.shadow.bias = -0.0008;
     this.sun.shadow.normalBias = 0.02;
     s.add(this.sun, this.sun.target);
+    s.add(this.rim);
 
     const { mask, min, size } = this.paintMask();
     this.grass = new Grass(mask, min, size, quality);
@@ -109,6 +112,8 @@ export class Garden implements World {
     this.night = p.night > 0.5;
     this.sun.color.copy(p.sun);
     this.sun.intensity = p.sunIntensity;
+    this.rim.position.copy(p.sunDir).multiplyScalar(-1).setY(0.6).normalize().multiplyScalar(40);
+    this.rim.intensity = this.night ? 0.25 : 0.6;
     this.hemi.color.copy(p.sky);
     this.hemi.groundColor.copy(p.ground);
     this.hemi.intensity = p.hemi;
@@ -303,6 +308,7 @@ export class Garden implements World {
     shadowed(b);
     s.add(b);
     this.colliders.push(box(2.4, 0.9, 1.5, 0.5));
+    this.onGround(contactShadow(1.5, 0.6, 0, 0, 0.4, 0), 2.4, 0.9, 0.02);
     this.look(b, 'The bench', 'Where Bilbo sits of a morning with a pipe. A wizard sat beside him here once and talked him into something; and later, in a cart below, talked a cousin into something else.', 'sit down', () => this.hooks.sit(), 2.4);
     const clay = mat('#e9dcc8', { roughness: 0.7 });
     const pipeStem = cylMesh(0.007, 0.009, 0.3, clay, 3.0, heightAt(2.4, 0.9) + 0.46, 0.85, 8);
@@ -558,6 +564,7 @@ export class Garden implements World {
     shadowed(barrow);
     this.onGround(barrow, 3.6, 6.2);
     this.colliders.push(post(3.6, 6.2, 0.5));
+    this.onGround(contactShadow(1.0, 1.0, 0, 0, 0.35, 0), 3.6, 6.2, 0.02);
     this.look(barrow, 'A wheelbarrow', 'Sam’s, left where he was interrupted. Sam is often interrupted; it is a talking sort of garden, and he will stop for anyone.', undefined, undefined, 3);
   }
 
@@ -671,10 +678,11 @@ export class Garden implements World {
     s.add(tree);
     this.treeLight.position.set(tx, ty + 4.5, tz);
     this.colliders.push(post(tx, tz, 1.1));
+    this.onGround(contactShadow(2.6, 2.6, 0, 0, 0.5, 0), tx, tz, 0.03);
     this.look(tree, 'The Party Tree', 'The great tree in the field below, hung with lanterns for a birthday. The speech under it ended rather suddenly, and nobody in Hobbiton has quite stopped talking about it.', undefined, undefined, 70);
 
     // the tents, the tables and a cart
-    const canvas = [mat('#d8c8a0', { roughness: 1 }), mat('#b84a3a', { roughness: 1 }), mat('#c8a040', { roughness: 1 })];
+    const canvas = [mat('#e0d2ae', { roughness: 1 }), mat('#c8705c', { roughness: 1 }), mat('#d4b060', { roughness: 1 })];
     [[-2, 26], [11, 27], [3, 35]].forEach(([x, z], i) => {
       const y = heightAt(x, z);
       const tent = new THREE.Group();
@@ -707,6 +715,7 @@ export class Garden implements World {
       });
       g.rotation.y = ry;
       this.onGround(g, x, z);
+      this.onGround(contactShadow(4, 1, 0, 0, 0.35, 0), x, z, 0.02).rotation.y = ry;
       this.colliders.push(box(x, z, 4.1, 1));
     };
     table(5, 24.5, 0.1);
@@ -743,6 +752,7 @@ export class Garden implements World {
     shadowed(cart);
     this.onGround(cart, -3.5, 12.5);
     this.colliders.push(post(-3.5, 12.5, 1.1));
+    this.onGround(contactShadow(1.6, 1.2, 0, 0, 0.35, 0), -3.5, 12.5, 0.02);
     this.look(cart, 'A cart in the lane', 'Fireworks, in a cart, under an old blanket that is fooling nobody. Two young hobbits have been seen near it, and one dragon is expected.', undefined, undefined, 5);
   }
 
@@ -795,6 +805,7 @@ export class Garden implements World {
         g.add(b);
       }
       this.onGround(g, x, z, -0.2);
+      this.onGround(contactShadow(1.2 * k, 1.2 * k, 0, 0, 0.3, 0), x, z, 0.03);
       this.colliders.push(post(x, z, 0.4 * k));
     });
     // and a stand of taller trees up on the Hill behind the house

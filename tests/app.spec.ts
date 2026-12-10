@@ -35,7 +35,8 @@ test('the title card opens into the study', async ({ page }) => {
 test('sitting at the desk opens the papers and the pages turn', async ({ page }) => {
   await page.click('#go');
   await page.evaluate(() => window.bagEnd.sit('desk'));
-  await expect(page.locator('#reader')).toBeVisible();
+  // software rendering can hold the first frames for seconds, and the seat waits on a timer
+  await expect(page.locator('#reader')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('#page h2')).toContainText('There and Back Again');
   await page.click('#next');
   await expect(page.locator('#page-no')).toContainText('2 of');

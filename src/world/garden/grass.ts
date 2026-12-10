@@ -92,6 +92,8 @@ void main() {
   lit += uTip * uSunCol * back * 0.35 * vT;
   float f = smoothstep(uFogNear, uFogFar, distance(vWorld, uCam));
   gl_FragColor = vec4(mix(lit, uFogCol, f), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }
 `;
 
