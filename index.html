@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bag End</title>
+<meta name="description" content="A hobbit-hole you can walk through: sit at Bilbo's desk and read his papers, or step out into the garden. Made for the Fellowship's 25th anniversary.">
+<meta property="og:title" content="Bag End">
+<meta property="og:description" content="A hobbit-hole you can walk through: sit at Bilbo's desk and read his papers, or step out into the garden. Made for the Fellowship's 25th anniversary.">
+<meta property="og:image" content="/media/card.jpg">
+<meta name="theme-color" content="#2b1b12">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Caveat:wght@400;600&display=swap">
+<link rel="stylesheet" href="/src/ui/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Bag End, a hobbit-hole and its garden"></canvas>
+
+<div class="crosshair" id="crosshair" aria-hidden="true" hidden></div>
+
+<div class="hud" id="hud" hidden>
+  <div class="corner left">
+    <img src="/logo/logo.svg" alt="" class="mark">
+    <div><span class="title">Bag End</span><span class="place" id="place">the study</span></div>
+  </div>
+  <div class="corner right">
+    <button type="button" class="icon" id="mute" title="Mute (M)" aria-label="Mute"></button>
+    <button type="button" class="icon" id="share" title="Share" aria-label="Share"></button>
+    <button type="button" class="icon" id="menu-btn" title="Menu (Tab)" aria-label="Menu">☰</button>
+  </div>
+  <div class="look" id="look" role="status" aria-live="polite" hidden>
+    <b id="look-name"></b><span id="look-line"></span><em id="look-act"></em>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <div class="away" id="away" hidden><b>Mouse let go.</b> <b>Click</b> to step back in · <b>Tab</b> for the menu</div>
+  <div class="keys" id="keys"><b>WASD</b> walk · <b>mouse</b> look · <b>E</b> or <b>click</b> use · <b>Tab</b> menu</div>
+  <div class="touch" id="touch" hidden>
+    <div class="stick" id="stick"><div class="knob" id="knob"></div></div>
+    <button type="button" class="act" id="act" aria-label="Use">use</button>
+  </div>
+</div>
+
+<div class="reader" id="reader" hidden>
+  <div class="sheet">
+    <button type="button" class="turn prev" id="prev" aria-label="Previous page">‹</button>
+    <article class="page" id="page"></article>
+    <button type="button" class="turn next" id="next" aria-label="Next page">›</button>
+  </div>
+  <div class="reader-bar">
+    <span id="page-no"></span>
+    <button type="button" id="stand">stand up <small>Esc</small></button>
+  </div>
+</div>
+
+<div class="veil opening" id="veil">
+  <div class="card">
+    <div class="rose" aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="22"/><circle cx="32" cy="32" r="3"/><path d="M32 6l4 22-4 4-4-4zM32 58l4-22-4-4-4 4zM6 32l22 4 4-4-4-4zM58 32l-22 4-4-4 4-4z"/><path d="M14 14l15 15M50 14L35 29M14 50l15-15M50 50L35 35" opacity="0.6"/><text x="32" y="4" font-size="7" text-anchor="middle" font-family="serif" stroke="none" fill="currentColor">N</text></svg></div>
+    <img src="/logo/logo.svg" alt="" class="crest">
+    <h1>Bag End</h1>
+    <p class="sub">Bagshot Row · Hobbiton · The Shire</p>
+    <div class="rule" aria-hidden="true"><span>❦</span></div>
+    <p class="lede">Twenty-five years ago, in December of 2001, a round green door opened on a cinema screen and a great many of us went in. This is a small hobbit-hole built in its memory. Sit at Bilbo's desk and read what he left there, or go out into the garden and watch the smoke drift over the Hill.</p>
+    <ul class="how" id="how">
+      <li><b>WASD</b> or arrows walk, the <b>mouse</b> looks round, and <b>E</b> (or a click) uses what you are looking at</li>
+      <li>Sit at the <b>desk</b> to read Bilbo's papers; <b>←</b> <b>→</b> turn the pages and <b>Esc</b> stands you up</li>
+      <li>The round <b>green door</b> leads out to the garden and back</li>
+      <li><b>M</b> mutes. <b>Tab</b> opens this menu</li>
+    </ul>
+    <div class="row" role="group" aria-label="Where to start">
+      <span class="label">Start</span>
+      <button type="button" class="seg" data-start="den">in the study</button>
+      <button type="button" class="seg" data-start="garden">in the garden</button>
+    </div>
+    <div class="row" role="group" aria-label="Time of day">
+      <span class="label">Light</span>
+      <button type="button" class="seg" data-light="golden">golden hour</button>
+      <button type="button" class="seg" data-light="day">midday</button>
+      <button type="button" class="seg" data-light="night">night</button>
+    </div>
+    <div class="row">
+      <span class="label">Sound</span>
+      <button type="button" class="seg" data-sound="on">on</button>
+      <button type="button" class="seg" data-sound="off">off</button>
+      <span class="grow"></span>
+      <button type="button" class="link" id="reset">forget my settings</button>
+    </div>
+    <button type="button" class="go" id="go">Go in</button>
+    <p class="fine">Made for the 25th anniversary of <i>The Fellowship of the Ring</i> (19 December 2001). A fan's tribute, built from scratch: nothing here is taken from the films or the books but the names and the love. <a href="https://github.com/manunamz/bag-end">source</a></p>
+  </div>
+</div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

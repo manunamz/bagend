@@ -1,0 +1,182 @@
+import * as THREE from 'three';
+
+import { Palette } from '../palette';
+import { TERRAIN_GLSL } from './terrain';
+
+// Grass as in Touch Grass: one blade drawn many times, in a square that follows the camera and
+// wraps round it, so each blade keeps its place in the world. Soft normals bent toward the sky
+// make a tuft rather than a card, and a mask painted over the garden keeps it off the path.
+
+const vert = `
+uniform float uTime;
+uniform vec3 uCam;
+uniform vec2 uWind;
+uniform float uSize;
+uniform float uInner;
+uniform float uOuter;
+uniform float uFade;
+uniform float uHeight;
+uniform float uWidth;
+uniform sampler2D uMask;
+uniform vec2 uMaskMin;
+uniform vec2 uMaskSize;
+attribute vec2 offset;
+attribute vec4 rnd;
+varying float vT;
+varying float vTint;
+varying vec3 vNormal;
+varying vec3 vWorld;
+${TERRAIN_GLSL}
+
+void main() {
+  vec2 c = uCam.xz;
+  vec2 lo = c - uSize * 0.5;
+  vec2 xz = lo + mod(offset - lo, uSize);
+  float d = distance(xz, c);
+  float fade = smoothstep(uInner - uFade, uInner, d) * (1.0 - smoothstep(uOuter - uFade, uOuter, d));
+  float grow = smoothstep(0.0, 0.1, fade - fract(rnd.x * 7.13 + rnd.w * 3.71));
+  vec2 muv = (xz - uMaskMin) / uMaskSize;
+  float mask = 1.0;
+  if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) mask = texture2D(uMask, muv).r;
+  grow *= step(1.0 - mask, fract(rnd.z * 13.1));
+
+  float clump = sin(xz.x * 0.21 + sin(xz.y * 0.13) * 2.0) * sin(xz.y * 0.17 + 1.7) * 0.5 + 0.5;
+  float h = uHeight * (0.55 + rnd.x * 0.7 + clump * 0.45) * grow;
+  float facing = rnd.y * 6.2831853;
+  vec2 across = vec2(cos(facing), sin(facing));
+  float leanAngle = rnd.w * 6.2831853;
+  vec2 lean = vec2(cos(leanAngle), sin(leanAngle)) * (0.12 + rnd.z * 0.3);
+  float gust = sin(uTime * 1.1 + dot(xz, uWind) * 0.18) * 0.5 + 0.5;
+  float flutter = sin(uTime * 2.7 + xz.x * 0.9 - xz.y * 0.7 + rnd.x * 6.0) * 0.12;
+  vec2 bend = lean + uWind * (gust * 0.45 + flutter);
+  float total = min(length(bend), 1.4);
+  vec2 bendDir = normalize(bend + vec2(1e-5, 0.0));
+  float t = position.y;
+  float a = total * t;
+  vec3 tangent = vec3(bendDir.x * sin(a), cos(a), bendDir.y * sin(a));
+  float w = uWidth * (0.7 + rnd.z * 0.6) * (1.0 - pow(t, 1.4)) * grow;
+  vec3 p = vec3(xz.x, terrainH(xz), xz.y) + tangent * h * t;
+  vec3 side = vec3(across.x, 0.0, across.y);
+  p += side * position.x * w;
+  vec3 n = normalize(cross(side, tangent));
+  n = normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.55) + side * position.x * 0.5);
+  vT = t;
+  vTint = rnd.x * 0.5 + clump * 0.5;
+  vNormal = n;
+  vWorld = p;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+}
+`;
+
+const frag = `
+uniform vec3 uBase;
+uniform vec3 uTip;
+uniform vec3 uSunDir;
+uniform vec3 uSunCol;
+uniform vec3 uSkyCol;
+uniform vec3 uFogCol;
+uniform vec3 uCam;
+uniform float uFogNear;
+uniform float uFogFar;
+varying float vT;
+varying float vTint;
+varying vec3 vNormal;
+varying vec3 vWorld;
+
+void main() {
+  vec3 col = mix(uBase, uTip, pow(vT, 1.3)) * (0.85 + vTint * 0.3);
+  float sun = dot(normalize(vNormal), uSunDir) * 0.5 + 0.5;
+  vec3 lit = col * (uSkyCol * 0.55 + uSunCol * sun * sun * 1.25);
+  vec3 toCam = normalize(uCam - vWorld);
+  float back = pow(max(dot(-toCam, uSunDir), 0.0), 4.0);
+  lit += uTip * uSunCol * back * 0.35 * vT;
+  float f = smoothstep(uFogNear, uFogFar, distance(vWorld, uCam));
+  gl_FragColor = vec4(mix(lit, uFogCol, f), 1.0);
+}
+`;
+
+export type GrassLayer = { size: number; across: number; segments: number; height: number; width: number; inner: number; outer: number; fade: number };
+
+export class Grass {
+  readonly group = new THREE.Group();
+  private materials: THREE.ShaderMaterial[] = [];
+  private cam = new THREE.Vector3();
+  private shared = {
+    uTime: { value: 0 }, uCam: { value: this.cam }, uWind: { value: new THREE.Vector2(0.8, 0.6).normalize() },
+    uBase: { value: new THREE.Color() }, uTip: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3() },
+    uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uFogCol: { value: new THREE.Color() },
+    uFogNear: { value: 30 }, uFogFar: { value: 200 },
+  };
+
+  constructor(mask: THREE.Texture, maskMin: THREE.Vector2, maskSize: THREE.Vector2, quality = 1) {
+    const layers: GrassLayer[] = [
+      { size: 28, across: Math.round(230 * Math.sqrt(quality)), segments: 3, height: 0.26, width: 0.04, inner: 0, outer: 14, fade: 3 },
+      { size: 110, across: Math.round(330 * Math.sqrt(quality)), segments: 1, height: 0.4, width: 0.12, inner: 12, outer: 55, fade: 10 },
+    ];
+    for (const layer of layers) {
+      const geo = this.blade(layer);
+      const m = new THREE.ShaderMaterial({
+        vertexShader: vert, fragmentShader: frag,
+        uniforms: {
+          ...this.shared,
+          uSize: { value: layer.size }, uInner: { value: layer.inner }, uOuter: { value: layer.outer }, uFade: { value: layer.fade },
+          uHeight: { value: layer.height }, uWidth: { value: layer.width },
+          uMask: { value: mask }, uMaskMin: { value: maskMin }, uMaskSize: { value: maskSize },
+        },
+        side: THREE.DoubleSide,
+      });
+      this.materials.push(m);
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+    }
+  }
+
+  private blade(layer: GrassLayer): THREE.InstancedBufferGeometry {
+    const seg = layer.segments;
+    const pos: number[] = [], idx: number[] = [];
+    for (let i = 0; i <= seg; i++) {
+      const t = i / seg;
+      pos.push(-0.5, t, 0, 0.5, t, 0);
+    }
+    for (let i = 0; i < seg; i++) {
+      const a = i * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    // the tip
+    pos.push(0, 1.0, 0);
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    const n = layer.across * layer.across;
+    const offset = new Float32Array(n * 2);
+    const rnd = new Float32Array(n * 4);
+    const step = layer.size / layer.across;
+    for (let i = 0; i < n; i++) {
+      const gx = i % layer.across, gz = Math.floor(i / layer.across);
+      offset[i * 2] = (gx + Math.random()) * step - layer.size / 2;
+      offset[i * 2 + 1] = (gz + Math.random()) * step - layer.size / 2;
+      for (let k = 0; k < 4; k++) rnd[i * 4 + k] = Math.random();
+    }
+    geo.setAttribute('offset', new THREE.InstancedBufferAttribute(offset, 2));
+    geo.setAttribute('rnd', new THREE.InstancedBufferAttribute(rnd, 4));
+    geo.instanceCount = n;
+    return geo;
+  }
+
+  setPalette(p: Palette, base: string, tip: string): void {
+    this.shared.uBase.value.set(base);
+    this.shared.uTip.value.set(tip);
+    this.shared.uSunDir.value.copy(p.sunDir);
+    this.shared.uSunCol.value.copy(p.sun).multiplyScalar(Math.min(1, p.sunIntensity / 3.2));
+    this.shared.uSkyCol.value.copy(p.sky);
+    this.shared.uFogCol.value.copy(p.fog);
+    this.shared.uFogNear.value = p.fogNear;
+    this.shared.uFogFar.value = p.fogFar;
+  }
+
+  update(time: number, camera: THREE.Vector3): void {
+    this.shared.uTime.value = time;
+    this.cam.copy(camera);
+  }
+}

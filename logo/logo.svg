@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- a round green door in a hill, brass knob in the exact middle -->
+  <defs>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fbf4a"/><stop offset="1" stop-color="#4f7a2a"/></linearGradient>
+  </defs>
+  <path d="M2 62 C 6 28, 26 6, 32 6 C 38 6, 58 28, 62 62 Z" fill="url(#hill)"/>
+  <circle cx="32" cy="38" r="20" fill="#5b3a1e"/>
+  <circle cx="32" cy="38" r="17" fill="#3f6b2a"/>
+  <path d="M15.5 32 H 48.5 M15 38 H 49 M15.5 44 H 48.5 M17 50 H 47 M17 26 H 47" stroke="#2f5220" stroke-width="1.2" fill="none"/>
+  <circle cx="32" cy="38" r="2.6" fill="#e0b05a"/>
+  <path d="M0 62 H 64" stroke="#3a5a22" stroke-width="3"/>
+</svg>

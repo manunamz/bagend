@@ -1,0 +1,92 @@
+import * as THREE from 'three';
+
+// The lie of the land outside Bag End, as one formula the page and the shaders share: the Hill
+// rising steeply behind the door, a flat garden terrace in front, the lane below it, the Party
+// Field falling away to the Water, and gentle hills everywhere else.
+
+const ss = (a: number, b: number, x: number): number => {
+  const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+export const heightAt = (x: number, z: number): number => {
+  const hills = 0.6 * (1.1 * Math.sin(x * 0.09 + 1.3) * Math.cos(z * 0.07 + 0.4) + 0.7 * Math.sin(x * 0.21 + z * 0.15 + 2.0) + 0.35 * Math.cos(z * 0.33 - x * 0.11) - 1.96);
+  const far = 2.2 * Math.sin(x * 0.035 + 0.5) * Math.sin(z * 0.03 - 1.0);
+  const terrace = ss(-2.0, -0.5, z) * (1 - ss(8.0, 12.0, z)) * (1 - ss(8.0, 12.0, Math.abs(x)));
+  const nearHill = (1 - ss(-9.0, 1.0, z)) * Math.exp(-((x / 26) ** 2));
+  const tame = Math.min(1, terrace + nearHill);
+  // the bank: steep right behind the door, and either side of the house it comes forward to the
+  // door line, so the hole sits in the Hill and not in front of it
+  const zz = z - 1.1 * ss(3.8, 5.2, Math.abs(x));
+  const s = 2.6 * (1 - ss(-1.5, -0.1, zz)) + 5.4 * (1 - ss(-18.0, -1.5, zz));
+  const theHill = Math.exp(-((x / 22) ** 2)) * s * ss(-48, -30, z);
+  const field = -3.2 * ss(9.0, 22.0, z);
+  const river = -1.4 * Math.exp(-(((z - 40) / 4) ** 2));
+  return (hills + far) * (1 - tame) + theHill + field + river;
+};
+
+/** The same formula for a vertex shader: `float terrainH(vec2 p)`. */
+export const TERRAIN_GLSL = `
+float terrainH(vec2 p) {
+  float x = p.x, z = p.y;
+  float hills = 0.6 * (1.1 * sin(x * 0.09 + 1.3) * cos(z * 0.07 + 0.4) + 0.7 * sin(x * 0.21 + z * 0.15 + 2.0) + 0.35 * cos(z * 0.33 - x * 0.11) - 1.96);
+  float far = 2.2 * sin(x * 0.035 + 0.5) * sin(z * 0.03 - 1.0);
+  float terrace = smoothstep(-2.0, -0.5, z) * (1.0 - smoothstep(8.0, 12.0, z)) * (1.0 - smoothstep(8.0, 12.0, abs(x)));
+  float nearHill = (1.0 - smoothstep(-9.0, 1.0, z)) * exp(-pow(x / 26.0, 2.0));
+  float tame = min(1.0, terrace + nearHill);
+  float zz = z - 1.1 * smoothstep(3.8, 5.2, abs(x));
+  float s = 2.6 * (1.0 - smoothstep(-1.5, -0.1, zz)) + 5.4 * (1.0 - smoothstep(-18.0, -1.5, zz));
+  float theHill = exp(-pow(x / 22.0, 2.0)) * s * smoothstep(-48.0, -30.0, z);
+  float field = -3.2 * smoothstep(9.0, 22.0, z);
+  float river = -1.4 * exp(-pow((z - 40.0) / 4.0, 2.0));
+  return (hills + far) * (1.0 - tame) + theHill + field + river;
+}
+`;
+
+/** The patch of ground round the house that gets a finer mesh, so the bank reads. */
+const FACE = { x0: -13, x1: 13, z0: -11, z1: 2 };
+
+const displace = (geo: THREE.PlaneGeometry, dip: (x: number, z: number) => number): THREE.Mesh => {
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const colors = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const y = heightAt(x, z);
+    pos.setY(i, y - dip(x, z));
+    // lush on the terrace and the Hill, a drier gold in the far field, mud in the river bed
+    const n = Math.sin(x * 0.7) * Math.cos(z * 0.6) * 0.5 + 0.5;
+    c.setHSL(0.27 - n * 0.03 + Math.min(0, y) * 0.004, 0.5, 0.26 + n * 0.08);
+    if (y < -4.2) c.setHSL(0.09, 0.3, 0.3);
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  mesh.receiveShadow = true;
+  return mesh;
+};
+
+/** The ground: a big displaced plane, coloured green by hand, dipped under the fine patch. */
+export const makeGround = (size = 220, segments = 180): THREE.Mesh =>
+  displace(new THREE.PlaneGeometry(size, size, segments, segments), (x, z) =>
+    x > FACE.x0 + 0.6 && x < FACE.x1 - 0.6 && z > FACE.z0 + 0.6 && z < FACE.z1 - 0.6 ? 0.5 : 0);
+
+/** The ground round the house at a fine grain: the bank behind the door is too steep for the big mesh. */
+export const makeFacePatch = (): THREE.Mesh => {
+  const w = FACE.x1 - FACE.x0, d = FACE.z1 - FACE.z0;
+  const mesh = displace(new THREE.PlaneGeometry(w, d, Math.round(w / 0.15), Math.round(d / 0.15)), () => 0);
+  mesh.position.set((FACE.x0 + FACE.x1) / 2, 0, (FACE.z0 + FACE.z1) / 2);
+  return mesh;
+};
+
+/** The slope of the ground, for setting things down flat on it. */
+export const normalAt = (x: number, z: number): THREE.Vector3 => {
+  const e = 0.2;
+  const dx = heightAt(x + e, z) - heightAt(x - e, z);
+  const dz = heightAt(x, z + e) - heightAt(x, z - e);
+  return new THREE.Vector3(-dx, 2 * e, -dz).normalize();
+};

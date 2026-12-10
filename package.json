@@ -1,0 +1,26 @@
+{
+  "name": "bag-end",
+  "private": true,
+  "license": "MIT",
+  "author": "manunamz",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A hobbit-hole you can walk through: sit at Bilbo's desk and read his papers, or step out into the garden. Made for the Fellowship's 25th anniversary.",
+  "packageManager": "yarn@4.18.1",
+  "scripts": {
+    "dev": "vite --port 5520 --strictPort",
+    "build": "vite build",
+    "demo": "vite build && vite preview --port 5521 --strictPort",
+    "lint": "tsc --noEmit",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/three": "0.187.0",
+    "typescript": "5.9.3",
+    "vite": "7"
+  }
+}
