@@ -7,9 +7,9 @@ import { PALETTES, Palette } from '../palette';
 import { brick, canvasTexture, chessboard, fittedStone, flagstones, plaster, signboard, stone, waterNormals } from '../textures';
 import { Collider, Interactable, Seat, TimeOfDay, World, box, post } from '../types';
 import { Grass } from './grass';
-import { Butterflies, Fireflies, Smoke, SmokeRings } from './life';
+import { Butterflies, Fireflies, Fireworks, Smoke, SmokeRings } from './life';
 import { Sky } from './sky';
-import { heightAt, makeFacePatch, makeGround, normalAt } from './terrain';
+import { groundAt, heightAt, makeFacePatch, makeGround, normalAt } from './terrain';
 import { TreeSpec, Trees } from './trees';
 
 // Outside the round door: the garden on its terrace under the Hill, the brick path down to the
@@ -44,6 +44,9 @@ export class Garden implements World {
   private butterflies: Butterflies;
   private smoke: Smoke;
   private rings = new SmokeRings();
+  private fireworks = new Fireworks(new THREE.Vector3(5, heightAt(5, 27), 27));
+  /** the page wires the bang to the audio */
+  onFirework: ((color: string) => void) | null = null;
   private nightOnly: THREE.Object3D[] = [];
   private windows: THREE.MeshStandardMaterial[] = [];
   private treeLight = new THREE.PointLight("#ffb766", 0, 18, 1.5);
@@ -51,6 +54,9 @@ export class Garden implements World {
   private water: Water | null = null;
   private partyLanterns: THREE.Points | null = null;
   private night = false;
+  private doorPivot = new THREE.Group();
+  private doorOpen = 0;
+  private doorTarget = 0;
   private time: TimeOfDay = 'golden';
 
   constructor(private hooks: GardenHooks, private quality = 1) {
@@ -68,8 +74,8 @@ export class Garden implements World {
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
     sc.left = -24; sc.right = 24; sc.top = 24; sc.bottom = -24; sc.near = 1; sc.far = 120;
-    this.sun.shadow.bias = -0.0008;
-    this.sun.shadow.normalBias = 0.02;
+    this.sun.shadow.bias = -0.0015;
+    this.sun.shadow.normalBias = 0.06;
     s.add(this.sun, this.sun.target);
     s.add(this.rim);
 
@@ -100,6 +106,10 @@ export class Garden implements World {
     this.smoke = new Smoke(chimneyTop, 36, 0.45, new THREE.Vector3(0.3, 0, 0.12), 0.8);
     s.add(this.smoke.points);
     s.add(this.rings.group);
+    s.add(this.fireworks.group);
+    this.fireworks.onBurst = (c) => this.onFirework?.(c);
+    this.greenDragon();
+    this.foxgloves();
     
     s.add(this.treeLight);
 
@@ -137,14 +147,22 @@ export class Garden implements World {
     this.smoke.points.visible = true;
   }
 
+  openDoor(): void { this.doorTarget = 1; }
+  shutDoor(): void { this.doorTarget = 0; this.doorOpen = 0; this.doorPivot.rotation.y = 0; }
+
   update(dt: number, time: number, camera: THREE.PerspectiveCamera): void {
     const cam = camera.position;
+    if (this.doorOpen !== this.doorTarget) {
+      this.doorOpen = THREE.MathUtils.clamp(this.doorOpen + (this.doorTarget ? dt * 1.4 : -dt * 3), 0, 1);
+      this.doorPivot.rotation.y = 1.75 * (1 - Math.pow(1 - this.doorOpen, 3));
+    }
     this.sky.update(time, cam);
     this.grass.update(time, cam);
     this.fireflies.update(dt, time, cam, this.night);
     this.butterflies.update(time, !this.night);
     this.smoke.update(dt, time);
     this.rings.update(dt);
+    this.fireworks.update(dt, this.night);
     this.trees.update(time);
     if (this.water) {
       this.water.material.uniforms.time.value = time * 0.6;
@@ -203,15 +221,8 @@ export class Garden implements World {
       ctx.fillStyle = '#000';
       // under the bench
       ctx.fillRect(px(1.6), pz(0.5), px(3.2) - px(1.6), pz(1.3) - pz(0.5));
-      // the tree and the tents
-      ctx.beginPath();
-      ctx.arc(px(5), pz(30), (1.6 / 48) * 512, 0, Math.PI * 2);
-      ctx.fill();
-      [[-2, 26], [11, 27], [3, 35]].forEach(([x, z]) => {
-        ctx.beginPath();
-        ctx.arc(px(x), pz(z), (2.4 / 48) * 512, 0, Math.PI * 2);
-        ctx.fill();
-      });
+      // the grass grows right up to the Party Tree and the tents: a bare ring under them reads as
+      // a dark disc on the field
     }, 1, false);
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.flipY = false;
@@ -228,7 +239,7 @@ export class Garden implements World {
   }
 
   private onGround<T extends THREE.Object3D>(o: T, x: number, z: number, dy = 0, tilt = false): T {
-    o.position.set(x, heightAt(x, z) + dy, z);
+    o.position.set(x, groundAt(x, z) + dy, z);
     if (tilt) o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normalAt(x, z));
     this.scene.add(o);
     return o;
@@ -268,9 +279,15 @@ export class Garden implements World {
     });
     // the door, with a brick arch round it and a step before it
     const door = roundDoor(0.72);
-    door.position.set(0, 0.86, -0.25);
+    door.position.set(0.72, 0, 0);
     shadowed(door);
-    g.add(door);
+    this.doorPivot.add(door);
+    this.doorPivot.position.set(-0.72, 0.86, -0.25);
+    g.add(this.doorPivot);
+    // the dark of the hall behind it, for when it stands open
+    const hall = new THREE.Mesh(new THREE.CircleGeometry(0.72, 32), new THREE.MeshBasicMaterial({ color: '#1a1008' }));
+    hall.position.set(0, 0.86, -0.3);
+    g.add(hall);
     const arch = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.1, 10, 48), brickMat);
     arch.position.set(0, 0.86, -0.28);
     g.add(arch);
@@ -329,7 +346,7 @@ export class Garden implements World {
     shadowed(b);
     s.add(b);
     this.colliders.push(box(2.4, 0.9, 1.5, 0.5));
-    this.onGround(contactShadow(1.5, 0.6, 0, 0, 0.4, 0), 2.4, 0.9, 0.02);
+    this.onGround(contactShadow(1.5, 0.6, 0, 0, 0.4, 0), 2.4, 0.9, 0.035);
     this.look(b, 'The bench', 'Where Bilbo sits of a morning with a pipe. A wizard sat beside him here once and talked him into something; and later, in a cart below, talked a cousin into something else.', 'sit down', () => this.hooks.sit(), 2.4);
     const clay = mat('#e9dcc8', { roughness: 0.7 });
     const pipeStem = cylMesh(0.007, 0.009, 0.3, clay, 3.0, heightAt(2.4, 0.9) + 0.46, 0.85, 8);
@@ -365,7 +382,7 @@ export class Garden implements World {
       const n = new THREE.Vector2(-t.y, t.x);
       [-1, 1].forEach((side) => {
         const x = p.x + n.x * half * side, z = p.z + n.y * half * side;
-        pos.push(x, heightAt(x, z) + 0.035, z);
+        pos.push(x, groundAt(x, z) + 0.04, z);
         uv.push(side * 0.5 + 0.5, i * 0.6);
       });
       if (i < pts.length - 1) {
@@ -388,7 +405,7 @@ export class Garden implements World {
     const lane: number[] = [], lidx: number[] = [];
     for (let i = 0; i <= 60; i++) {
       const x = -60 + (i / 60) * 120;
-      [9.9, 11.7].forEach((z) => lane.push(x, heightAt(x, z) + 0.03, z));
+      [9.9, 11.7].forEach((z) => lane.push(x, groundAt(x, z) + 0.04, z));
       if (i < 60) {
         const a = i * 2;
         lidx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
@@ -585,7 +602,7 @@ export class Garden implements World {
     shadowed(barrow);
     this.onGround(barrow, 3.6, 6.2);
     this.colliders.push(post(3.6, 6.2, 0.5));
-    this.onGround(contactShadow(1.0, 1.0, 0, 0, 0.35, 0), 3.6, 6.2, 0.02);
+    this.onGround(contactShadow(1.0, 1.0, 0, 0, 0.35, 0), 3.6, 6.2, 0.035);
     this.look(barrow, 'A wheelbarrow', 'Sam’s, left where he was interrupted. Sam is often interrupted; it is a talking sort of garden, and he will stop for anyone.', undefined, undefined, 3);
   }
 
@@ -649,6 +666,8 @@ export class Garden implements World {
     };
     hole(-13, -0.6, '#c8a030', 'Number Three, Bagshot Row', 'Where the Gamgees live, under the Hill below Bag End. Smoke means the Gaffer is in, and has opinions about the potatoes.');
     hole(14.5, -0.8, '#8a2a2a', 'A red door', 'Another hole in the Hill. Its people are at the Green Dragon, where a Brandybuck has promised a song.');
+    hole(-21.5, -2.0, '#3a5a8a', 'A blue door', 'The Boffins’. They keep the quietest hole on the Row and the loudest dog.');
+    hole(22.5, -2.4, '#8a6a2a', 'A brown door', 'Old Noakes, who has opinions about the Bagginses and shares them at the Ivy Bush.');
   }
   private extraSmoke: Smoke[] = [];
 
@@ -694,7 +713,7 @@ export class Garden implements World {
       });
       g.rotation.y = ry;
       this.onGround(g, x, z);
-      this.onGround(contactShadow(4, 1, 0, 0, 0.35, 0), x, z, 0.02).rotation.y = ry;
+      this.onGround(contactShadow(4, 1, 0, 0, 0.35, 0), x, z, 0.035).rotation.y = ry;
       this.colliders.push(box(x, z, 4.1, 1));
     };
     table(5, 24.5, 0.1);
@@ -731,7 +750,7 @@ export class Garden implements World {
     shadowed(cart);
     this.onGround(cart, -3.5, 12.5);
     this.colliders.push(post(-3.5, 12.5, 1.1));
-    this.onGround(contactShadow(1.6, 1.2, 0, 0, 0.35, 0), -3.5, 12.5, 0.02);
+    this.onGround(contactShadow(1.6, 1.2, 0, 0, 0.35, 0), -3.5, 12.5, 0.035);
     this.look(cart, 'A cart in the lane', 'Fireworks, in a cart, under an old blanket that is fooling nobody. Two young hobbits have been seen near it, and one dragon is expected.', undefined, undefined, 5);
   }
 
@@ -977,6 +996,78 @@ export class Garden implements World {
   }
   /** the page re-reads the interactables after the trees come in */
   onTreesPlanted: (() => void) | null = null;
+
+  /** The inn across the Water, thatched, its windows lit after dark. */
+  private greenDragon(): void {
+    const s = this.scene;
+    const x = -4, z = 67;
+    const y = groundAt(x, z);
+    const inn = new THREE.Group();
+    const stoneMat = mat('#ffffff', { map: stone(2), roughness: 1 });
+    inn.add(slab(10, 3.4, 6, stoneMat, 0, 1.7, 0));
+    const thatch = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, 10.8, 20, 1, false, 0, Math.PI), mat('#b89a5a', { roughness: 1 }));
+    thatch.rotation.z = Math.PI / 2;
+    thatch.rotation.y = Math.PI / 2;
+    thatch.scale.set(0.75, 1, 1);
+    thatch.position.y = 3.4;
+    inn.add(thatch);
+    [-3.3, 3.3].forEach((ex) => inn.add(slab(0.3, 3.0, 5.2, stoneMat, ex * 1.5, 4.6, 0)));
+    const glow = new THREE.MeshStandardMaterial({ color: '#4a3a20', emissive: '#ffb347', emissiveIntensity: 0.3, roughness: 0.4 });
+    this.windows.push(glow);
+    [-3.4, -1.4, 1.4, 3.4].forEach((wx) => inn.add(boxMesh(0.9, 0.9, 0.08, glow, wx, 1.7, 3.0), boxMesh(1.0, 1.0, 0.06, DARK_WOOD, wx, 1.7, 2.98)));
+    inn.add(boxMesh(1.1, 1.9, 0.1, mat('#3f6b2a', { roughness: 0.8 }), 0, 0.95, 3.02));
+    inn.add(boxMesh(0.6, 1.6, 0.6, mat('#ffffff', { map: brick(2), roughness: 1 }), 3.5, 5.6, -1.2));
+    // the sign, hung from a bracket
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9), new THREE.MeshStandardMaterial({ map: signboard('THE GREEN\nDRAGON', '#2f5220', '#e9dcbb', 'bold 56px Georgia, serif'), roughness: 1, side: THREE.DoubleSide }));
+    sign.position.set(-5.6, 3.0, 3.4);
+    inn.add(sign, boxMesh(1.6, 0.06, 0.06, IRON, -5.4, 3.55, 3.4), boxMesh(0.06, 1.2, 0.06, IRON, -4.9, 3.0, 3.1));
+    [[-5.2, 1.2, 3.4], [5.2, 1.2, 3.4]].forEach(([lx, ly, lz]) => {
+      const lamp = boxMesh(0.2, 0.3, 0.2, new THREE.MeshStandardMaterial({ color: '#ffd080', emissive: '#ffb347', emissiveIntensity: 1.5 }), lx, ly, lz);
+      inn.add(lamp);
+      this.nightOnly.push(lamp);
+    });
+    inn.position.set(x, y, z);
+    inn.rotation.y = Math.PI;
+    shadowed(inn);
+    s.add(inn);
+    this.colliders.push(box(x, z, 10.4, 6.4));
+    const smoke = new Smoke(new THREE.Vector3(x - 3.5, y + 6.4, z + 1.2), 24, 0.4, new THREE.Vector3(0.3, 0, 0.1), 0.8);
+    s.add(smoke.points);
+    this.extraSmoke.push(smoke);
+    this.look(inn, 'The Green Dragon', 'The inn across the Water, with a thatched roof and the best beer in the Eastfarthing. A Brandybuck has promised a song tonight, and a Took has promised to sing over him.', undefined, undefined, 120);
+  }
+
+  /** Foxgloves along the path, pink and purple and white, the way the beds spill over. */
+  private foxgloves(): void {
+    const stem = mat('#4a7a32', { roughness: 1 });
+    const colors = ['#c86aa0', '#9a5ab8', '#f0e0e8', '#d884b4'];
+    const pts = this.pathPoints();
+    for (let i = 0; i < 10; i++) {
+      const p = pts[6 + i * 4];
+      if (!p) break;
+      const side = i % 2 ? 1 : -1;
+      const x = p.x + side * (0.95 + (i % 3) * 0.15), z = p.z + (i % 2) * 0.3;
+      const g = new THREE.Group();
+      const h = 0.8 + (i % 4) * 0.12;
+      g.add(cylMesh(0.01, 0.016, h, stem, 0, h / 2, 0, 6));
+      const bell = mat(colors[i % colors.length], { roughness: 0.9 });
+      for (let k = 0; k < 9; k++) {
+        const y = h * 0.4 + (k / 9) * h * 0.55;
+        const a = k * 2.1;
+        const b = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.07, 7), bell);
+        b.position.set(Math.cos(a) * 0.04, y, Math.sin(a) * 0.04);
+        b.rotation.set(Math.PI + 0.5, a, 0);
+        g.add(b);
+      }
+      for (let k = 0; k < 3; k++) {
+        const l = sphereMesh(0.07, stem, (k - 1) * 0.07, 0.08, 0, 7);
+        l.scale.y = 0.3;
+        g.add(l);
+      }
+      g.rotation.z = (i % 2 ? 1 : -1) * 0.08;
+      this.onGround(g, x, z);
+    }
+  }
 
   /** Call once a frame after `update` for the small smoke of the neighbours. */
   updateExtra(dt: number, time: number): void {

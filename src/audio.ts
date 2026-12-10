@@ -16,6 +16,8 @@ export class Audio {
   private night = false;
   private timers: number[] = [];
   muted = false;
+  private music: GainNode | null = null;
+  private musicTimer = 0;
 
   /** Starts the engine; call from a user gesture. */
   start(): void {
@@ -60,6 +62,7 @@ export class Audio {
 
     this.schedule();
     this.setPlace(this.place, this.night);
+    this.startMusic();
   }
 
   setMuted(muted: boolean): void {
@@ -154,6 +157,117 @@ export class Audio {
       o.start(t);
       o.stop(t + 0.035);
     }
+  }
+
+  /** A firework going off: a thump, then a fizz of sparks. */
+  boom(): void {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.05;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.setValueAtTime(70, t);
+    o.frequency.exponentialRampToValueAtTime(30, t + 0.5);
+    g.gain.setValueAtTime(0.18, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+    o.connect(g).connect(this.master!);
+    o.start(t);
+    o.stop(t + 0.75);
+    const len = 1.2;
+    const buf = ctx.createBuffer(1, ctx.sampleRate * len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / d.length * 4) * (Math.random() < 0.02 ? 1 : 0.25);
+    const sparks = ctx.createBufferSource();
+    sparks.buffer = buf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = 2500;
+    const sg = ctx.createGain();
+    sg.gain.value = 0.08;
+    sparks.connect(f).connect(sg).connect(this.master!);
+    sparks.start(t + 0.05);
+  }
+
+  /**
+   * A tune of our own for the Shire: a lilting air in D over a soft drone, played on two
+   * detuned triangles with a little vibrato, as a wooden flute might. It comes round every so
+   * often with a rest between, so it is company and not a loop.
+   */
+  private startMusic(): void {
+    const ctx = this.ctx!;
+    this.music = ctx.createGain();
+    this.music.gain.value = 0;
+    this.music.connect(this.master!);
+    this.music.gain.setTargetAtTime(0.07, ctx.currentTime + 1, 4);
+    const eighth = 0.27;
+    // [midi note, length in eighths]; 0 is a rest
+    const A: [number, number][] = [[69, 2], [71, 1], [69, 2], [66, 1], [62, 3], [64, 1], [66, 2], [67, 2], [69, 1], [71, 2], [69, 1], [66, 6], [69, 2], [71, 1], [74, 2], [71, 1], [69, 2], [66, 1], [64, 3], [62, 2], [64, 1], [66, 2], [64, 1], [62, 6]];
+    const B: [number, number][] = [[74, 2], [73, 1], [71, 2], [69, 1], [71, 3], [69, 1], [66, 2], [67, 2], [66, 1], [64, 2], [66, 1], [69, 6], [66, 2], [67, 1], [69, 2], [71, 1], [69, 2], [66, 1], [64, 3], [62, 2], [64, 1], [66, 2], [64, 1], [62, 6]];
+    const chords = [[50, 57], [50, 57], [55, 62], [50, 57], [47, 54], [45, 52], [50, 57], [50, 57]];
+    const hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+    const note = (m: number, t0: number, len: number, gain = 0.5) => {
+      const g = ctx.createGain();
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 1600;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(gain, t0 + 0.06);
+      g.gain.setValueAtTime(gain, t0 + len - 0.12);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      lfo.frequency.value = 5.2;
+      lfoGain.gain.setValueAtTime(0, t0);
+      lfoGain.gain.linearRampToValueAtTime(2.5, t0 + 0.35);
+      lfo.connect(lfoGain);
+      [-4, 4].forEach((cents) => {
+        const o = ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.value = hz(m) * Math.pow(2, cents / 1200);
+        lfoGain.connect(o.detune);
+        o.connect(f);
+        o.start(t0);
+        o.stop(t0 + len + 0.05);
+      });
+      lfo.start(t0);
+      lfo.stop(t0 + len + 0.05);
+      f.connect(g).connect(this.music!);
+    };
+    const drone = (m: number, t0: number, len: number) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = hz(m);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.8);
+      g.gain.setValueAtTime(0.16, t0 + len - 0.8);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      o.connect(g).connect(this.music!);
+      o.start(t0);
+      o.stop(t0 + len + 0.05);
+    };
+    const phrase = (notes: [number, number][], t0: number, bars: number[][]): number => {
+      let t = t0;
+      let bar = 0, inBar = 0;
+      for (const [m, len] of notes) {
+        if (inBar === 0) bars[bar]?.forEach((c) => drone(c, t, eighth * 6 + 0.2));
+        if (m) note(m, t, len * eighth);
+        t += len * eighth;
+        inBar += len;
+        if (inBar >= 6) { inBar = 0; bar++; }
+      }
+      return t;
+    };
+    const round = () => {
+      if (!this.ctx) return;
+      let t = ctx.currentTime + 0.1;
+      t = phrase(A, t, chords);
+      t = phrase(B, t, chords);
+      t = phrase(A, t, chords);
+      const wait = (t - ctx.currentTime + 14 + Math.random() * 10) * 1000;
+      this.musicTimer = window.setTimeout(round, wait);
+    };
+    this.musicTimer = window.setTimeout(round, 2500);
   }
 
   /** A page turning: a brush of filtered noise. */

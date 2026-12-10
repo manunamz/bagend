@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { contactShadow } from '../build';
 import { Collider, Interactable, post } from '../types';
-import { heightAt } from './terrain';
+import { groundAt, heightAt } from './terrain';
 
 // Real trees, grown by ez-tree (Daniel Greenheck, MIT): oak bark from Poly Haven, leaf cards that
 // move in the wind. The library is three megabytes with its textures, so it is loaded after the
@@ -55,8 +55,8 @@ export class Trees {
       m.roughness = 0.9;
       this.group.add(tree);
       const r = Math.max(0.3, spec.height * 0.03);
-      const shadow = contactShadow(r * 6, r * 6, 0, 0, 0.35, 0);
-      shadow.position.set(spec.x, y + 0.17, spec.z);
+      const shadow = contactShadow(r * 5, r * 5, 0, 0, 0.22, 0);
+      shadow.position.set(spec.x, groundAt(spec.x, spec.z) + 0.035, spec.z);
       this.group.add(shadow);
       this.colliders.push(post(spec.x, spec.z, r));
       if (spec.name && spec.line) this.interactables.push({ object: tree, name: spec.name, line: spec.line, reach: spec.reach ?? 30 });

@@ -117,6 +117,7 @@ export class Player {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) input.x += 1;
     if (input.lengthSq() > 1) input.normalize();
     const hurry = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    this.hurrying = hurry && input.lengthSq() > 0;
     const speed = (hurry ? HURRY : WALK) * this.pace;
     const fwd = this.forward();
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
@@ -173,6 +174,8 @@ export class Player {
   onLock: ((locked: boolean) => void) | null = null;
   /** true once a finger has touched the page */
   touch = false;
+  /** holding shift and moving */
+  hurrying = false;
 
   private bindTouch(): void {
     const stick = document.getElementById('stick')!;

@@ -181,3 +181,87 @@ export class SmokeRings {
     }
   }
 }
+
+/** Fireworks over the Party Field after dark: a rocket goes up, and bursts into a shower of sparks. */
+export class Fireworks {
+  readonly group = new THREE.Group();
+  readonly flash = new THREE.PointLight('#ffd080', 0, 60, 1.5);
+  onBurst: ((color: string) => void) | null = null;
+  private next = 3;
+  private rockets: { mesh: THREE.Mesh; vel: THREE.Vector3; age: number; color: string }[] = [];
+  private bursts: { points: THREE.Points; vel: Float32Array; age: number }[] = [];
+  private colors = ['#ffd27a', '#ff6a4a', '#7ae27a', '#7ab8ff', '#ff9ad0', '#ffffff'];
+
+  constructor(private origin: THREE.Vector3) {
+    this.group.add(this.flash);
+  }
+
+  update(dt: number, night: boolean): void {
+    this.flash.intensity *= Math.exp(-6 * dt);
+    this.next -= dt;
+    if (night && this.next <= 0) {
+      this.launch();
+      this.next = 4 + Math.random() * 7;
+    }
+    for (const r of [...this.rockets]) {
+      r.age += dt;
+      r.vel.y -= 2.5 * dt;
+      r.mesh.position.addScaledVector(r.vel, dt);
+      if (r.age > 1.6) {
+        this.burst(r.mesh.position, r.color);
+        this.group.remove(r.mesh);
+        this.rockets.splice(this.rockets.indexOf(r), 1);
+      }
+    }
+    for (const b of [...this.bursts]) {
+      b.age += dt;
+      const p = b.points.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) {
+        b.vel[i * 3 + 1] -= 3.5 * dt;
+        b.vel[i * 3] *= 1 - 0.9 * dt;
+        b.vel[i * 3 + 2] *= 1 - 0.9 * dt;
+        p.setXYZ(i, p.getX(i) + b.vel[i * 3] * dt, p.getY(i) + b.vel[i * 3 + 1] * dt, p.getZ(i) + b.vel[i * 3 + 2] * dt);
+      }
+      p.needsUpdate = true;
+      (b.points.material as THREE.PointsMaterial).opacity = Math.max(0, 1 - b.age / 2.4);
+      if (b.age > 2.4) {
+        this.group.remove(b.points);
+        b.points.geometry.dispose();
+        this.bursts.splice(this.bursts.indexOf(b), 1);
+      }
+    }
+  }
+
+  private launch(): void {
+    const color = this.colors[Math.floor(Math.random() * this.colors.length)];
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), new THREE.MeshBasicMaterial({ color: '#ffe0a0' }));
+    mesh.position.copy(this.origin).add(new THREE.Vector3((Math.random() - 0.5) * 8, 0, (Math.random() - 0.5) * 8));
+    this.group.add(mesh);
+    this.rockets.push({ mesh, vel: new THREE.Vector3((Math.random() - 0.5) * 2, 12 + Math.random() * 4, (Math.random() - 0.5) * 2), age: 0, color });
+  }
+
+  private burst(at: THREE.Vector3, color: string): void {
+    const n = 110;
+    const pos = new Float32Array(n * 3), vel = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const u = Math.random() * Math.PI * 2, v = Math.acos(2 * Math.random() - 1), sp = 4 + Math.random() * 4;
+      pos[i * 3] = at.x; pos[i * 3 + 1] = at.y; pos[i * 3 + 2] = at.z;
+      vel[i * 3] = Math.sin(v) * Math.cos(u) * sp;
+      vel[i * 3 + 1] = Math.cos(v) * sp;
+      vel[i * 3 + 2] = Math.sin(v) * Math.sin(u) * sp;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const m = soft(color, 0.5);
+    m.blending = THREE.AdditiveBlending;
+    const points = new THREE.Points(geo, m);
+    points.frustumCulled = false;
+    points.raycast = () => {};
+    this.group.add(points);
+    this.bursts.push({ points, vel, age: 0 });
+    this.flash.position.copy(at);
+    this.flash.color.set(color);
+    this.flash.intensity = 90;
+    this.onBurst?.(color);
+  }
+}

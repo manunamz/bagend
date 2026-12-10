@@ -120,7 +120,7 @@ export const lantern = (): THREE.Group => {
   const g = new THREE.Group();
   g.add(cylMesh(0.07, 0.08, 0.02, IRON, 0, 0, 0, 8));
   g.add(cylMesh(0.05, 0.07, 0.03, IRON, 0, 0.21, 0, 8));
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.18, 8), new THREE.MeshStandardMaterial({ color: '#ffd080', emissive: '#ffb347', emissiveIntensity: 1.4, transparent: true, opacity: 0.75, roughness: 0.3 }));
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.18, 8), new THREE.MeshStandardMaterial({ color: '#ffd080', emissive: '#ffb347', emissiveIntensity: 0.7, transparent: true, opacity: 0.75, roughness: 0.3 }));
   glass.position.y = 0.1;
   g.add(glass);
   for (let i = 0; i < 4; i++) {

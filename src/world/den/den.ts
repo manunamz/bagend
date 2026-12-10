@@ -37,6 +37,10 @@ export class Den implements World {
   private clockHand: THREE.Mesh | null = null;
   private envelopeGlint: THREE.Mesh | null = null;
   private night = 0;
+  private doorPivot = new THREE.Group();
+  private doorOpen = 0;
+  private doorTarget = 0;
+  private motes: THREE.Points | null = null;
 
   constructor(private hooks: DenHooks) {
     const s = this.scene;
@@ -88,8 +92,25 @@ export class Den implements World {
     this.hemi.intensity = t === 'night' ? 0.1 : 0.22;
   }
 
+  openDoor(): void { this.doorTarget = 1; }
+  shutDoor(): void { this.doorTarget = 0; this.doorOpen = 0; this.doorPivot.rotation.y = 0; }
+
   update(dt: number, time: number): void {
     this.fire.update(dt, time);
+    if (this.doorOpen !== this.doorTarget) {
+      this.doorOpen = THREE.MathUtils.clamp(this.doorOpen + (this.doorTarget ? dt * 1.4 : -dt * 3), 0, 1);
+      const k = 1 - Math.pow(1 - this.doorOpen, 3);
+      this.doorPivot.rotation.y = -1.75 * k;
+    }
+    if (this.motes) {
+      const p = this.motes.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) {
+        p.setX(i, p.getX(i) + Math.sin(time * 0.3 + i) * 0.00025);
+        p.setY(i, p.getY(i) + Math.cos(time * 0.2 + i * 1.7) * 0.0002 - 0.00006);
+        if (p.getY(i) < 0.5) p.setY(i, 1.7);
+      }
+      p.needsUpdate = true;
+    }
     this.flames.forEach((f, i) => {
       const k = 1 + Math.sin(time * 11 + i * 2.1) * 0.12 + Math.sin(time * 27 + i) * 0.06;
       f.scale.set(k, 1.8 * k, k);
@@ -182,6 +203,19 @@ export class Den implements World {
       s.add(c);
     });
 
+    // dust turning in the light from the window
+    const n = 160;
+    const dust = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      dust[i * 3] = -2.4 + Math.random() * 1.8;
+      dust[i * 3 + 1] = 0.5 + Math.random() * 1.2;
+      dust[i * 3 + 2] = 0.6 + Math.random() * 1.9;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dust, 3));
+    this.motes = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: '#ffe2b0', size: 0.012, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.motes.raycast = () => {};
+    s.add(this.motes);
     this.look(view, 'The window', 'The Party Field, the Water and the Hill beyond. The best view in the Shire, and Bilbo would know; he has looked at it for sixty years.', undefined, undefined, 3.5);
   }
 
@@ -256,12 +290,16 @@ export class Den implements World {
     end.position.set(HX, 0, HZ1);
     end.receiveShadow = true;
     s.add(end);
+    // the door hangs on its hinges at the left, so it can swing into the hall
     const door = roundDoor(0.68);
-    door.position.set(HX, 0.85, HZ1 + 0.05);
+    door.position.set(0.68, 0, 0);
     shadowed(door);
-    s.add(door);
+    this.doorPivot.add(door);
+    this.doorPivot.position.set(HX - 0.68, 0.85, HZ1 + 0.05);
+    s.add(this.doorPivot);
     // behind the door, a hint of green so the hole feels open to the world
-    const beyond = new THREE.Mesh(new THREE.CircleGeometry(0.7, 32), new THREE.MeshBasicMaterial({ color: '#2a3a1a' }));
+    // through the open door: the sky and the garden, painted
+    const beyond = new THREE.Mesh(new THREE.CircleGeometry(0.7, 32), this.windowGlow);
     beyond.position.set(HX, 0.85, HZ1 - 0.1);
     s.add(beyond);
     this.colliders.push(box(HX, HZ1 + 0.1, HW, 0.3));
@@ -285,7 +323,7 @@ export class Den implements World {
 
     // the map of the Shire on the east wall of the hall
     const mapM = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.6), mat('#ffffff', { map: shireMap(), roughness: 0.95 }));
-    mapM.position.set(HX + HW / 2 - 0.05, 0.72, -4.6);
+    mapM.position.set(HX + HW / 2 - 0.075, 0.72, -4.6);
     mapM.rotation.y = -Math.PI / 2;
     s.add(mapM);
     const mapFrame = boxMesh(0.86, 0.66, 0.03, DARK_WOOD, HX + HW / 2 - 0.035, 0.72, -4.6);
@@ -401,7 +439,7 @@ export class Den implements World {
     shadowed(breast, true, true);
     s.add(breast);
     const grate = breast;
-    const hearth = boxMesh(0.4, 0.04, 1.2, mat('#6a6058', { roughness: 1 }), bx - 0.45, 0.02, bz);
+    const hearth = boxMesh(0.4, 0.04, 1.2, mat('#6a6058', { roughness: 1 }), bx - 0.45, 0.03, bz);
     hearth.receiveShadow = true;
     s.add(hearth);
     const arch = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.07, 8, 24, Math.PI), brickMat);
@@ -421,13 +459,13 @@ export class Den implements World {
     const clock = new THREE.Group();
     clock.add(boxMesh(0.16, 0.24, 0.1, DARK_WOOD, 0, 0.12, 0));
     const faceM = new THREE.Mesh(new THREE.CircleGeometry(0.06, 24), mat('#efe6cf', { roughness: 0.6 }));
-    faceM.position.set(-0.051, 0.14, 0);
+    faceM.position.set(-0.083, 0.14, 0);
     faceM.rotation.y = -Math.PI / 2;
     clock.add(faceM);
-    const hand = boxMesh(0.004, 0.045, 0.004, IRON, -0.054, 0.16, 0.0);
+    const hand = boxMesh(0.004, 0.045, 0.004, IRON, -0.088, 0.16, 0.0);
     hand.rotation.x = -0.5;
     clock.add(hand);
-    const hand2 = boxMesh(0.004, 0.03, 0.004, IRON, -0.054, 0.15, -0.01);
+    const hand2 = boxMesh(0.004, 0.03, 0.004, IRON, -0.088, 0.15, -0.01);
     hand2.rotation.x = 0.9;
     clock.add(hand2);
     clock.position.set(bx - 0.36, 1.2, bz);
@@ -585,6 +623,28 @@ export class Den implements World {
     this.colliders.push(box(W / 2 - 0.5, -D / 2 + 0.5, 0.85, 0.6));
     s.add(contactShadow(0.8, 0.6, W / 2 - 0.5, -D / 2 + 0.5), contactShadow(0.4, 0.4, standX, standZ, 0.35));
     this.look(chest, 'An old chest', 'Inside, under a travelling blanket: a small sword that once glowed blue when goblins were near, and a shirt of silver rings folded up like nothing at all. He is not sure he should have either.', undefined, undefined, 3);
+
+    // a brass chandelier of candles over the middle of the room
+    const chandelier = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.02, 8, 32), BRASS);
+    ring.rotation.x = Math.PI / 2;
+    chandelier.add(ring);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      chandelier.add(cylMesh(0.03, 0.035, 0.02, BRASS, Math.cos(a) * 0.32, 0.01, Math.sin(a) * 0.32, 10));
+      const c = candle(0.09);
+      c.position.set(Math.cos(a) * 0.32, 0.02, Math.sin(a) * 0.32);
+      chandelier.add(c);
+      this.flames.push(c.getObjectByName('flame')!);
+      chandelier.add(cylMesh(0.006, 0.006, 0.5, IRON, Math.cos(a) * 0.32 * 0.5, 0.3, Math.sin(a) * 0.32 * 0.5, 4).rotateZ(Math.cos(a) * 0.55).rotateX(-Math.sin(a) * 0.55));
+    }
+    chandelier.add(cylMesh(0.008, 0.008, 0.45, IRON, 0, 0.5, 0, 6));
+    chandelier.position.set(0.3, PEAK - 0.75, 0);
+    s.add(chandelier);
+    const chandelierLight = new THREE.PointLight('#ffc070', 3, 6, 2);
+    chandelierLight.position.set(0.3, PEAK - 0.65, 0);
+    s.add(chandelierLight);
+    this.look(chandelier, 'The chandelier', 'Six candles on a brass ring, hung a little low. A wizard’s hat has been knocked off by it more than once, and the wizard has said things.', undefined, undefined, 3);
 
     this.desk();
   }

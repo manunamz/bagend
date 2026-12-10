@@ -48,6 +48,35 @@ float terrainH(vec2 p) {
 
 /** The patch of ground round the house that gets a finer mesh, so the bank reads. */
 const FACE = { x0: -13, x1: 13, z0: -11, z1: 2 };
+const SIZE = 220, SEGS = 180;
+const inFace = (x: number, z: number, m = 0) => x > FACE.x0 + m && x < FACE.x1 - m && z > FACE.z0 + m && z < FACE.z1 - m;
+const dip = (x: number, z: number): number => {
+  const inside = Math.min(x - FACE.x0, FACE.x1 - x, z - FACE.z0, FACE.z1 - z);
+  return 0.6 * ss(0, 2.5, inside);
+};
+
+/**
+ * The height of the ground as it is drawn: the formula on the fine patch, and elsewhere the big
+ * mesh's own triangles, which cut corners between their vertices. Anything set on the ground
+ * uses this, or it sinks into a triangle here and there and flickers through it.
+ */
+export const groundAt = (x: number, z: number): number => {
+  if (inFace(x, z)) return heightAt(x, z);
+  const seg = SIZE / SEGS, half = SIZE / 2;
+  // the plane was laid flat by turning it about x, so its rows run along -z
+  const yp = -z;
+  const ix = Math.min(SEGS - 1, Math.max(0, Math.floor((x + half) / seg)));
+  const iy = Math.min(SEGS - 1, Math.max(0, Math.floor((yp + half) / seg)));
+  const u = (x + half) / seg - ix, w = (yp + half) / seg - iy;
+  const h = (i: number, j: number) => {
+    const vx = -half + i * seg, vz = -(-half + j * seg);
+    return heightAt(vx, vz) - dip(vx, vz);
+  };
+  const ha = h(ix, iy), hb = h(ix, iy + 1), hc = h(ix + 1, iy + 1), hd = h(ix + 1, iy);
+  // the cell is two triangles split from (0,1) to (1,0)
+  if (u + w <= 1) return ha + (hd - ha) * u + (hb - ha) * w;
+  return hc + (hb - hc) * (1 - u) + (hd - hc) * (1 - w);
+};
 
 const displace = (geo: THREE.PlaneGeometry, dip: (x: number, z: number) => number): THREE.Mesh => {
   geo.rotateX(-Math.PI / 2);
@@ -80,11 +109,7 @@ const displace = (geo: THREE.PlaneGeometry, dip: (x: number, z: number) => numbe
  * tapering from nothing at the patch's edge to half a metre inside, so the two surfaces never
  * share a depth and flicker against each other.
  */
-export const makeGround = (size = 220, segments = 180): THREE.Mesh =>
-  displace(new THREE.PlaneGeometry(size, size, segments, segments), (x, z) => {
-    const inside = Math.min(x - FACE.x0, FACE.x1 - x, z - FACE.z0, FACE.z1 - z);
-    return 0.6 * ss(0, 2.5, inside);
-  });
+export const makeGround = (): THREE.Mesh => displace(new THREE.PlaneGeometry(SIZE, SIZE, SEGS, SEGS), dip);
 
 /** The ground round the house at a fine grain: the bank behind the door is too steep for the big mesh. */
 export const makeFacePatch = (): THREE.Mesh => {

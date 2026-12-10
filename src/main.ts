@@ -35,6 +35,10 @@ const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(settings));
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const small = Math.min(innerWidth, innerHeight) < 600;
+if (!document.createElement('canvas').getContext('webgl2')) {
+  document.getElementById('lede')!.textContent = 'This browser cannot draw the hole: it has no WebGL. A current Chrome, Firefox or Safari will.';
+  document.getElementById('go')!.setAttribute('disabled', '');
+}
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !small, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 2 : 1.5));
 renderer.shadowMap.enabled = true;
@@ -94,6 +98,7 @@ const say = (t: string, ms?: number) => hud.say(t, ms);
 const den = new Den({ door: () => goThrough('garden'), sit: () => sit('desk'), say });
 const garden = new Garden({ door: () => goThrough('den'), sit: () => sit('bench'), say }, small ? 0.45 : 1);
 const worlds: Record<Room, World> = { den, garden };
+garden.onFirework = () => audio.boom();
 garden.onTreesPlanted = () => { if (room === 'garden') interact.setWorld(garden.scene, garden.interactables); };
 // the trees come from a three-megabyte library, fetched once the page is up
 setTimeout(() => garden.plantTrees().catch((e) => console.warn('no trees', e)), 400);
@@ -120,8 +125,10 @@ const goThrough = (to: Room) => {
   if (busy) return;
   busy = true;
   audio.door();
-  fade.classList.add('on');
+  worlds[room].openDoor?.();
+  setTimeout(() => fade.classList.add('on'), 700);
   setTimeout(() => {
+    worlds[room].shutDoor?.();
     enter(to);
     hud.setLook(null);
     setTimeout(() => {
@@ -130,7 +137,7 @@ const goThrough = (to: Room) => {
       if (to === 'garden') say(settings.light === 'night' ? 'The Hill at night. Fireflies over the beds, lanterns in the Party Tree.' : 'The garden. Sit on the bench, or follow the path down to the gate.');
       else say('Home again. The study is through the hall, past the low beam.');
     }, 650);
-  }, 650);
+  }, 1350);
 };
 
 const sit = (where: 'desk' | 'bench') => {
@@ -158,6 +165,15 @@ const stand = () => {
 
 reader.onClose = stand;
 reader.onTurn = () => audio.page();
+
+// the film's way in: a place and a date over the first view
+const caption = () => {
+  const el = document.getElementById('intro')!;
+  el.hidden = false;
+  el.classList.remove('gone');
+  setTimeout(() => el.classList.add('gone'), 4200);
+  setTimeout(() => (el.hidden = true), 6500);
+};
 
 // ---------------------------------------------------------------- the menu
 
@@ -212,6 +228,7 @@ const closeMenu = () => {
     hud.show();
     hud.setTouch(player.touch);
     audio.chord();
+    caption();
     if (settings.start === 'den') say('Through the hall is the study. Mind the beam.', 4500);
   }
   if (!player.touch) player.lock();
@@ -289,29 +306,37 @@ audio.setMuted(!settings.sound);
 hud.setMuted(!settings.sound);
 applyLight(settings.light);
 syncMenu();
-titleCamera.position.set(0.9, 1.7, 9.5);
+titleCamera.position.set(-2.4, 1.5, 9.5);
 hud.setLook(null);
 
 const timer = new THREE.Timer();
 let time = 0;
 let frames = 0;
+let frozen = false;
 const frame = () => {
   requestAnimationFrame(frame);
   timer.update();
   frames++;
-  const dt = Math.min(0.05, timer.getDelta());
+  const dt = frozen ? 0 : Math.min(0.05, timer.getDelta());
   time += dt;
   const world = worlds[room];
   if (!playing) {
     // the title view: the door from the path, drifting a little
-    titleCamera.position.set(0.9 + Math.sin(time * 0.15) * 0.4, 1.7 + Math.sin(time * 0.1) * 0.08, 9.5);
-    titleCamera.lookAt(0, 1.1, -0.3);
+    // a slow push up the path toward the door
+    titleCamera.position.set(-2.4 + Math.sin(time * 0.08) * 0.6, 1.45 + Math.sin(time * 0.1) * 0.06, 9.0 - Math.sin(time * 0.05) * 1.4);
+    titleCamera.lookAt(0, 1.2, -0.3);
     garden.update(dt, time, titleCamera);
     garden.updateExtra(dt, time);
     draw(garden.scene, titleCamera);
     return;
   }
   if (!menuOpen) player.update(dt, world);
+  // a touch wider when you hurry
+  const wantFov = player.hurrying ? 76 : 70;
+  if (Math.abs(camera.fov - wantFov) > 0.05) {
+    camera.fov += (wantFov - camera.fov) * (1 - Math.exp(-6 * dt));
+    camera.updateProjectionMatrix();
+  }
   world.update(dt, time, camera);
   if (room === 'garden') garden.updateExtra(dt, time);
   if (!seatedOn && !menuOpen) hud.setLook(interact.update(camera));
@@ -320,7 +345,9 @@ const frame = () => {
 frame();
 
 // a hook for the tests and the demo recorder: place the player, change the light, sit, stand
-(window as unknown as { bagEnd: unknown }).bagEnd = {
+const hook = {
+  get freeze() { return frozen; },
+  set freeze(v: boolean) { frozen = v; },
   player, enter, sit, stand, applyLight, closeMenu, openMenu, camera, interact, renderer,
   get room() { return room; },
   get frames() { return frames; },
@@ -328,3 +355,4 @@ frame();
   look(yaw: number, pitch: number) { player.yaw = yaw; player.pitch = pitch; },
   teleport(x: number, z: number, yaw: number, pitch = 0) { player.position.set(x, 0, z); player.yaw = yaw; player.pitch = pitch; },
 };
+(window as unknown as { bagEnd: unknown }).bagEnd = hook;

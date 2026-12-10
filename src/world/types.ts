@@ -35,6 +35,9 @@ export interface World {
   clamp(p: THREE.Vector3): void;
   setLight(t: TimeOfDay): void;
   update(dt: number, time: number, camera: THREE.PerspectiveCamera): void;
+  /** swings the round door open, and shut again once you are through */
+  openDoor?(): void;
+  shutDoor?(): void;
 }
 
 export const box = (cx: number, cz: number, w: number, d: number): Collider =>
