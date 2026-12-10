@@ -41,8 +41,8 @@ const lanternOutside = (): THREE.Group => {
 /** the fences are aged, grey with a little green of moss on them */
 const FENCE = M.roughWood();
 
-/** the two chimneys on the slope of the Hill, over the parlour fire and the kitchen range */
-const CHIMNEYS: [number, number][] = [[-5.9, -5.2], [-13.5, -5.4]];
+/** the chimneys on the slope of the Hill: over the parlour fire, the kitchen range and the smoking-room fire */
+const CHIMNEYS: [number, number][] = [[-5.9, -5.2], [-13.5, -5.4], [-4.45, -13.6]];
 /** how far a chimney is sunk into the slope, so its downhill foot does not float */
 const CHIMNEY_SINK = 0.45;
 
@@ -195,6 +195,9 @@ export class Garden implements World {
   private partyLanterns: THREE.Points | null = null;
   private night = false;
   private doorPivot = new THREE.Group();
+  /** the circle in the doorway, which the page fills with the hall while the door is open */
+  doorView!: THREE.Mesh;
+  readonly seenThroughHide: THREE.Object3D[] = [];
   private doorOpen = 0;
   private doorTarget = 0;
   private time: TimeOfDay = 'golden';
@@ -467,7 +470,12 @@ export class Garden implements World {
     // bedroom, study, dining room, kitchen, parlour, and the entrance hall with the door
     const bays: [number, number, number][] = [[-30.4, -25, -0.3], [-25, -20, -0.1], [-20, -14.6, -0.3], [-14.6, -9.2, -0.1], [-9.2, -2.6, 0.0], [-2.6, 2.8, 0.3]];
     const bayZ = (x: number): number => (bays.find(([a, b]) => x >= a && x < b) ?? bays[2])[2];
-    bays.forEach(([a, b, dz]) => g.add(...this.bay(a, b, dz, front, brickMat)));
+    bays.forEach(([a, b, dz]) => {
+      const parts = this.bay(a, b, dz, front, brickMat);
+      g.add(...parts);
+      // the blocks of the front and their turf stand where the hall is; they go when the hall is seen from inside
+      this.seenThroughHide.push(parts[0], parts[2]);
+    });
     // the ends of the front are buried in turf shoulders, with a bush at the foot of each
     [X0 - 0.4, X1 + 0.4].forEach((x) => {
       const shoulder = new THREE.Mesh(shadeTurf(new THREE.SphereGeometry(1.3, 18, 12)), turfMaterial());
@@ -488,8 +496,11 @@ export class Garden implements World {
     this.doorPivot.position.set(-0.72, 0.86, -0.25 + 0.3);
     g.add(this.doorPivot);
     const hall = new THREE.Mesh(new THREE.CircleGeometry(0.72, 32), new THREE.MeshBasicMaterial({ color: '#1a1008' }));
-    hall.position.set(0, 0.86, 0.0);
+    // a hair in front of the door bay's face, so it does not fight it for depth; the shut door still covers it
+    hall.position.set(0, 0.86, 0.012);
     g.add(hall);
+    this.doorView = hall;
+    this.seenThroughHide.push(hall, this.doorPivot);
     // the thick timber ring the door shuts against, and the brick arch round that
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.105, 12, 56), M.darkOak());
     ring.position.set(0, 0.86, 0.04);

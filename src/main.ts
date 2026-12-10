@@ -67,9 +67,42 @@ const draw = (scene: THREE.Scene, cam: THREE.PerspectiveCamera) => {
   composer.render();
 };
 
+// ---------------------------------------------------------------- the view through the door
+// The hole and the garden share one frame: the round door is at the origin of both, so while
+// it swings the other world is drawn from the player's own camera into a texture, and the
+// doorway shows that texture where it falls on the screen. What you see through the door is
+// the other side, with everything in it.
+const portalTarget = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType });
+const portalMat = new THREE.ShaderMaterial({
+  uniforms: { tex: { value: portalTarget.texture }, res: { value: new THREE.Vector2(2, 2) } },
+  vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: [
+    'uniform sampler2D tex; uniform vec2 res;',
+    'void main() {',
+    '  gl_FragColor = texture2D(tex, gl_FragCoord.xy / res);',
+    '  #include <tonemapping_fragment>',
+    '  #include <colorspace_fragment>',
+    '}',
+  ].join('\n'),
+  side: THREE.DoubleSide,
+});
+let portalOn = false;
+const drawPortal = (other: World, dt: number) => {
+  const hide = other.seenThroughHide ?? [];
+  hide.forEach((o) => { o.visible = false; });
+  other.update(dt, time, camera);
+  renderer.setRenderTarget(portalTarget);
+  renderer.render(other.scene, camera);
+  renderer.setRenderTarget(null);
+  hide.forEach((o) => { o.visible = true; });
+};
+
 const resize = () => {
   renderer.setSize(innerWidth, innerHeight, false);
   composer?.setSize(innerWidth, innerHeight);
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  (portalMat.uniforms.res.value as THREE.Vector2).copy(size);
+  portalTarget.setSize(Math.round(size.x * (small ? 0.5 : 0.6)), Math.round(size.y * (small ? 0.5 : 0.6)));
   camera.aspect = titleCamera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   titleCamera.updateProjectionMatrix();
@@ -102,6 +135,7 @@ const say = (t: string, ms?: number) => hud.say(t, ms);
 const den = new Den({ door: () => goThrough('garden'), sit: () => sit('desk'), say });
 const garden = new Garden({ door: () => goThrough('den'), sit: () => sit('bench'), say }, small ? 0.45 : 1);
 const worlds: Record<Room, World> = { den, garden };
+for (const w of Object.values(worlds)) if (w.doorView) w.doorView.material = portalMat;
 garden.onFirework = () => audio.boom();
 garden.onTreesPlanted = () => { if (room === 'garden') interact.setWorld(garden.scene, garden.interactables); };
 // the trees come from a three-megabyte library, fetched once the page is up
@@ -131,10 +165,15 @@ const goThrough = (to: Room) => {
   if (busy) return;
   busy = true;
   audio.door();
+  // both doors swing, so the other side shows through the one you are at
   worlds[room].openDoor?.();
+  worlds[to].openDoor?.();
+  portalOn = true;
   setTimeout(() => fade.classList.add('on'), 700);
   setTimeout(() => {
     worlds[room].shutDoor?.();
+    worlds[to].shutDoor?.();
+    portalOn = false;
     enter(to);
     hud.setLook(null);
     setTimeout(() => {
@@ -347,6 +386,7 @@ const frame = () => {
   world.update(dt, time, camera);
   if (room === 'garden') garden.updateExtra(dt, time);
   if (!seatedOn && !menuOpen) hud.setLook(interact.update(camera));
+  if (portalOn) drawPortal(worlds[room === 'den' ? 'garden' : 'den'], dt);
   draw(world.scene, camera);
 };
 frame();
@@ -357,6 +397,11 @@ const hook = {
   set freeze(v: boolean) { frozen = v; },
   player, enter, sit, stand, applyLight, closeMenu, openMenu, camera, interact, renderer,
   useDoor() { goThrough(room === 'den' ? 'garden' : 'den'); },
+  /** holds both doors open with the other side showing through, or shuts them, without going through */
+  doorAjar(open: boolean) {
+    for (const w of Object.values(worlds)) (open ? w.openDoor : w.shutDoor)?.call(w);
+    portalOn = open;
+  },
   get room() { return room; },
   get frames() { return frames; },
   get seated() { return seatedOn; },

@@ -17,7 +17,7 @@ import {
   armchair, bookStackDetailed, bookcase, chairWithHeart, coatPegs, dresser, fireplace, hallTable, ironChandelier, longTable, plate, redBook,
   roundWindow, turned, turnedLeg, writingDesk,
 } from './furniture';
-import { bed } from './furniture2';
+import { bed, jug } from './furniture2';
 
 // Inside Bag End, laid out as the book has it: a tunnel that goes into the side of the Hill, with
 // round doors off it on either hand. The best rooms are on the left-hand side going in, for those
@@ -31,7 +31,7 @@ export type DenHooks = { door(): void; sit(): void; say(text: string): void };
 type Room = {
   name: string;
   x0: number; x1: number; z0: number; z1: number;
-  floor: 'parquet' | 'tiles' | 'planks';
+  floor: 'parquet' | 'tiles' | 'planks' | 'stone';
   /** the vault runs along this axis; the profile is across the other */
   along: 'x' | 'z';
   wall: number;
@@ -43,8 +43,11 @@ const T = 0.36; // wall thickness
 // The rooms the films showed, where Weta's plan of Bag End puts them. The door is at the east
 // end of the front; the best rooms run west from it along the garden: parlour, kitchen, dining
 // room, study, bedroom. Behind them the east hall leads to the atrium, and the pantry is behind
-// that. The rest of the plan (the smoking room, the spare room, the west hall to the guest and
-// back rooms, the storage and the cellars) is there as shut doors in the right places.
+// that, with the wine and cold cellars the dwarves raided beyond it. From the entrance the oak
+// hall runs back to the smoking room, where Bilbo sat by the fire with a wizard the morning he
+// ran out of the door; from the atrium the west hall runs on past the study to the back of the
+// hole. The rooms that were only ever behind a door (the spare room, the guest room, the back
+// room, the storage, the back door) are shut doors in the right places.
 const ROOMS: Room[] = [
   { name: 'entrance', x0: -2.6, x1: 2.6, z0: -4.8, z1: -0.4, floor: 'tiles', along: 'z', wall: 1.75, peak: 2.6 },
   { name: 'parlour', x0: -9.2, x1: -2.6, z0: -4.8, z1: -0.4, floor: 'parquet', along: 'x', wall: 1.75, peak: 2.55 },
@@ -55,6 +58,11 @@ const ROOMS: Room[] = [
   { name: 'easthall', x0: -9.2, x1: -2.6, z0: -6.8, z1: -4.8, floor: 'tiles', along: 'x', wall: 1.45, peak: 2.05 },
   { name: 'atrium', x0: -17, x1: -9.2, z0: -9.4, z1: -4.8, floor: 'parquet', along: 'x', wall: 1.85, peak: 2.9 },
   { name: 'pantry', x0: -15, x1: -11, z0: -13, z1: -9.4, floor: 'tiles', along: 'z', wall: 1.6, peak: 2.1 },
+  { name: 'winecellar', x0: -15.6, x1: -13, z0: -16.6, z1: -13, floor: 'stone', along: 'z', wall: 1.5, peak: 1.95 },
+  { name: 'coldcellar', x0: -13, x1: -10.4, z0: -16.6, z1: -13, floor: 'stone', along: 'z', wall: 1.5, peak: 1.95 },
+  { name: 'oakhall', x0: -0.9, x1: 0.9, z0: -11.2, z1: -4.8, floor: 'tiles', along: 'z', wall: 1.45, peak: 2.05 },
+  { name: 'smoking', x0: -8, x1: -0.9, z0: -13.2, z1: -8.6, floor: 'parquet', along: 'x', wall: 1.75, peak: 2.55 },
+  { name: 'westhall', x0: -25.4, x1: -17, z0: -7, z1: -4.8, floor: 'tiles', along: 'x', wall: 1.45, peak: 2.05 },
 ];
 
 type Opening =
@@ -85,19 +93,34 @@ const WALLS: Wall[] = [
   { x0: -25, z0: -0.4, x1: -25, z1: -4.8, openings: [R(2.2, 0.8)] },
   { x0: 2.6, z0: -0.4, x1: 2.6, z1: -4.8, openings: [] },
   { x0: -30.4, z0: -0.4, x1: -30.4, z1: -4.8, openings: [] },
-  // between the front rooms and what is behind: the entrance opens on a shut door (the oak hall),
-  // the parlour on the east hall, the kitchen on the atrium, the study and bedroom are closed
-  { x0: 2.6, z0: -4.8, x1: -30.4, z1: -4.8, openings: [A(2.6 + 5.9), A(2.6 + 11.9)] },
+  // between the front rooms and what is behind: the entrance opens on the oak hall, the parlour
+  // on the east hall, the kitchen on the atrium, the study on the west hall; the bedroom is closed
+  { x0: 2.6, z0: -4.8, x1: -30.4, z1: -4.8, openings: [R(2.6, 0.78), A(2.6 + 5.9), A(2.6 + 11.9), R(2.6 + 22.5, 0.8)] },
   // the east hall and the atrium
   { x0: -2.6, z0: -4.8, x1: -2.6, z1: -6.8, openings: [] },
   { x0: -9.2, z0: -4.8, x1: -9.2, z1: -9.4, openings: [R(1.0, 0.9)] },
-  { x0: -17, z0: -4.8, x1: -17, z1: -9.4, openings: [] },
+  { x0: -17, z0: -4.8, x1: -17, z1: -9.4, openings: [R(1.1, 0.8)] },
   { x0: -2.6, z0: -6.8, x1: -9.2, z1: -6.8, openings: [] },
   { x0: -9.2, z0: -9.4, x1: -17, z1: -9.4, openings: [R(3.8, 0.85)] },
-  // the pantry, with the cellars and the storage room beyond it
+  // the pantry, with the storage room shut beside it and the two cellars through its back wall
   { x0: -11, z0: -9.4, x1: -11, z1: -13, openings: [] },
   { x0: -15, z0: -9.4, x1: -15, z1: -13, openings: [] },
-  { x0: -11, z0: -13, x1: -15, z1: -13, openings: [] },
+  { x0: -10.4, z0: -13, x1: -15.6, z1: -13, openings: [R(1.6, 0.75), R(3.6, 0.75)] },
+  { x0: -10.4, z0: -13, x1: -10.4, z1: -16.6, openings: [] },
+  { x0: -15.6, z0: -13, x1: -15.6, z1: -16.6, openings: [] },
+  { x0: -13, z0: -13, x1: -13, z1: -16.6, openings: [] },
+  { x0: -10.4, z0: -16.6, x1: -15.6, z1: -16.6, openings: [] },
+  // the oak hall north from the entrance, and the smoking room off it to the west
+  { x0: 0.9, z0: -4.8, x1: 0.9, z1: -11.2, openings: [] },
+  { x0: -0.9, z0: -4.8, x1: -0.9, z1: -11.2, openings: [R(5.2, 0.8)] },
+  { x0: 0.9, z0: -11.2, x1: -0.9, z1: -11.2, openings: [] },
+  { x0: -0.9, z0: -11.2, x1: -0.9, z1: -13.2, openings: [] },
+  { x0: -0.9, z0: -13.2, x1: -8, z1: -13.2, openings: [] },
+  { x0: -8, z0: -8.6, x1: -8, z1: -13.2, openings: [] },
+  { x0: -8, z0: -8.6, x1: -0.9, z1: -8.6, openings: [] },
+  // the west hall from the atrium past the study, to the guest and back rooms and the back door
+  { x0: -17, z0: -7, x1: -25.4, z1: -7, openings: [] },
+  { x0: -25.4, z0: -4.8, x1: -25.4, z1: -7, openings: [] },
 ];
 /** The ceiling's height over a point of a room, 0 outside it. */
 const vaultAt = (r: Room, x: number, z: number): number => {
@@ -173,15 +196,12 @@ type ShutDoor = { x: number; z: number; ry: number; r: number; color: string; na
 
 /** The doors to the rooms the films did not show, shut, where the plan has them. */
 const SHUT_DOORS: ShutDoor[] = [
-  { x: 0, z: -4.8, ry: 0, r: 0.7, color: '#6a4a2a', name: 'The oak hall', line: 'A short hall through to the smoking room, where the good tobacco is kept and the best stories are told twice.' },
-  { x: 2.6, z: -2.6, ry: -Math.PI / 2, r: 0.66, color: '#7a5a3a', name: 'The spare room', line: 'Made up for guests who were not expected, which at Bag End is most of them.' },
-  { x: -22.5, z: -4.8, ry: 0, r: 0.62, color: '#6a4a2a', name: 'The way to the west hall', line: 'The west hall runs on to the guest room and the back room, and the back door beyond, which nobody uses except in a hurry.' },
+  { x: 0.9, z: -8.0, ry: -Math.PI / 2, r: 0.66, color: '#7a5a3a', name: 'The spare room', line: 'Made up for guests who were not expected, which at Bag End is most of them.' },
   { x: -27.7, z: -4.8, ry: 0, r: 0.62, color: '#6a4a2a', name: 'A wardrobe', line: 'A whole room devoted to clothes, as hobbits of means have. Waistcoats mostly, in every colour but the one he wanted.' },
-  { x: -17, z: -7.0, ry: Math.PI / 2, r: 0.66, color: '#5a4a3a', name: 'The west hall', line: 'It goes on west under the Hill to the guest room, the back room, and in the end to the back door into the garden.' },
   { x: -15, z: -11.2, ry: Math.PI / 2, r: 0.6, color: '#5a3a1e', name: 'The storage', line: 'Crates, sacks, a ladder, and everything Bilbo meant to throw away and did not. Mathoms, mostly.' },
-  { x: -14, z: -13, ry: 0, r: 0.6, color: '#4a2e18', name: 'The wine cellar', line: 'Steps down to the Old Winyards and the beer barrels. A dwarf once asked if the cellar was large. It was, then.' },
-  { x: -12, z: -13, ry: 0, r: 0.6, color: '#4a2e18', name: 'The cold cellar', line: 'Where the cheese keeps and the butter keeps and, in a good year, the ice from the Water keeps till midsummer.' },
-  { x: -30.4, z: -2.6, ry: Math.PI / 2, r: 0.6, color: '#3a5a3a', name: 'The back door', line: 'Out to the back garden and the Hill. The way Bilbo left, the night of the party, with a bag and no handkerchief.' },
+  { x: -23.6, z: -7, ry: 0, r: 0.62, color: '#6a4a2a', name: 'The guest room', line: 'Kept for Gandalf, who never sleeps in it, and for dwarves, who sleep anywhere.' },
+  { x: -19.6, z: -7, ry: 0, r: 0.62, color: '#5a4a3a', name: 'The back room', line: 'Where the things go that are too good to throw away and too odd to put anywhere else.' },
+  { x: -25.4, z: -5.9, ry: Math.PI / 2, r: 0.62, color: '#3a5a3a', name: 'The back door', line: 'Out to the back garden and the Hill. The way Bilbo left, the night of the party, with a bag and no handkerchief.' },
 ];
 
 export class Den implements World {
@@ -194,6 +214,7 @@ export class Den implements World {
   readonly deskSeat: Seat = { eye: new THREE.Vector3(-5.9, 0.95, -1.95), look: new THREE.Vector3(-5.9, 0.62, -1.15) };
   private fire = new Fire();
   private rangeFire = new Fire(0.4, 0.35);
+  private smokingFire = new Fire(0.5, 0.45);
   private flames: THREE.Object3D[] = [];
   private windowLights: THREE.SpotLight[] = [];
   private daylight = new THREE.DirectionalLight('#ffd08a', 0.4);
@@ -202,6 +223,9 @@ export class Den implements World {
   private envelopeGlint: THREE.Mesh | null = null;
   private night = 0;
   private doorPivot = new THREE.Group();
+  /** the circle behind the door, which the page fills with the garden while the door is open */
+  doorView!: THREE.Mesh;
+  readonly seenThroughHide: THREE.Object3D[] = [];
   private doorOpen = 0;
   private doorTarget = 0;
   private motes: THREE.Points | null = null;
@@ -239,6 +263,10 @@ export class Den implements World {
     this.easthall();
     this.atrium();
     this.pantry();
+    this.cellars();
+    this.oakhall();
+    this.smoking();
+    this.westhall();
     this.shutDoors();
     // the panelling goes on last, so its posts can keep clear of the furniture against the walls
     for (const w of WALLS) this.panelling(w);
@@ -297,6 +325,7 @@ export class Den implements World {
   update(dt: number, time: number): void {
     this.fire.update(dt, time);
     this.rangeFire.update(dt, time);
+    this.smokingFire.update(dt, time);
     if (this.doorOpen !== this.doorTarget) {
       this.doorOpen = THREE.MathUtils.clamp(this.doorOpen + (this.doorTarget ? dt * 1.4 : -dt * 3), 0, 1);
       this.doorPivot.rotation.y = 1.75 * (1 - Math.pow(1 - this.doorOpen, 3));
@@ -336,7 +365,7 @@ export class Den implements World {
   private buildRoom(r: Room): void {
     const s = this.scene;
     const w = r.x1 - r.x0, d = r.z1 - r.z0, cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
-    const base = r.floor === 'parquet' ? M.parquet() : r.floor === 'tiles' ? M.tiles() : M.oak();
+    const base = r.floor === 'parquet' ? M.parquet() : r.floor === 'tiles' ? M.tiles() : r.floor === 'stone' ? M.stone(1) : M.oak();
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), repeated(base, w / 2, d / 2));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(cx, 0, cz);
@@ -541,6 +570,8 @@ export class Den implements World {
     beyond.position.set(0, 0.86, -0.1);
     beyond.rotation.y = Math.PI;
     s.add(beyond);
+    this.doorView = beyond;
+    this.seenThroughHide.push(beyond, this.doorPivot);
     this.look(door, 'The front door', 'Round, green, and freshly painted. Low down there is a scratch in the paint that was not there yesterday, and it glows a little when nobody is looking.', 'go out', () => this.hooks.door(), 2.2);
     s.add(contactShadow(1.0, 0.6, 0, -0.9, 0.3));
     const matMesh = boxMesh(0.8, 0.02, 0.5, mat('#8a7a5a', { roughness: 1 }), 0, 0.012, -0.95);
@@ -1428,27 +1459,234 @@ export class Den implements World {
       });
       this.colliders.push(box(x, -11.0, 0.36, 2.5));
     });
-    [-11.6, -10.4].forEach((z) => {
-      s.add(cylMesh(0.004, 0.004, 0.2, IRON, cx, 1.55, z, 4));
-      const ham = sphereMesh(0.1, mat('#6a3a2e', { roughness: 0.9 }), cx, 1.35, z, 10);
+    // the hams hang high and to the sides, over the shelves, where a hobbit walks under them
+    [[cx + 0.75, -11.6], [cx - 0.75, -10.4]].forEach(([x, z]) => {
+      s.add(cylMesh(0.004, 0.004, 0.2, IRON, x, 1.72, z, 4));
+      const ham = sphereMesh(0.1, mat('#6a3a2e', { roughness: 0.9 }), x, 1.52, z, 10);
       ham.scale.set(0.8, 1.3, 0.8);
       s.add(ham);
-      const cut = cylMesh(0.06, 0.06, 0.01, mat('#c98a7a', { roughness: 0.8 }), cx, 1.22, z, 12);
+      const cut = cylMesh(0.06, 0.06, 0.01, mat('#c98a7a', { roughness: 0.8 }), x, 1.39, z, 12);
       s.add(cut);
       const loop = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.004, 4, 10), mat('#d8ccb0'));
-      loop.position.set(cx, 1.47, z);
+      loop.position.set(x, 1.64, z);
       s.add(loop);
     });
-    const sack = sphereMesh(0.28, mat('#d8ccb0', { roughness: 1 }), cx + 0.5, 0.26, -12.4, 10);
+    // a sack and a barrel in the front corners, clear of the cellar doorways at the back
+    const sack = sphereMesh(0.28, mat('#d8ccb0', { roughness: 1 }), cx + 1.3, 0.26, -9.95, 10);
     sack.scale.set(1, 1.1, 0.8);
     s.add(sack);
-    const barrel = cylMesh(0.24, 0.22, 0.6, OAK, cx - 0.5, 0.3, -12.4, 14);
+    const barrel = cylMesh(0.24, 0.22, 0.6, OAK, cx - 1.3, 0.3, -9.95, 14);
     s.add(barrel);
-    this.colliders.push(post(cx - 0.5, -12.4, 0.28), post(cx + 0.5, -12.4, 0.3));
+    this.colliders.push(post(cx - 1.3, -9.95, 0.28), post(cx + 1.3, -9.95, 0.3));
     const light = new THREE.PointLight('#ffc070', 1.6, 6, 2);
     light.position.set(cx, 1.6, -11.0);
     s.add(light);
     this.look(sack, 'The pantry', 'Seed cake, pork pie, three cheeses, apple tart, pickles, a cold chicken and two hams. Thirteen uninvited dwarves could clear it in an evening, and once did.', undefined, undefined, 3.5);
+  }
+
+  /** The wine cellar and the cold cellar through the back of the pantry: ale and Old Winyards, cheese and butter and hams. */
+  private cellars(): void {
+    const s = this.scene;
+    const stone = mat('#8a8278', { roughness: 1 });
+    // the wine cellar: casks on a cradle along the west wall, a rack of bottles on the east
+    const wx = -14.3;
+    [-14.0, -15.2].forEach((z, i) => {
+      const cask = cylMesh(0.3, 0.3, 0.7, OAK, 0, 0, 0, 16);
+      cask.rotation.z = Math.PI / 2;
+      const g = new THREE.Group();
+      g.add(cask);
+      [-0.25, 0.25].forEach((x) => g.add(new THREE.Mesh(new THREE.TorusGeometry(0.305, 0.012, 6, 20), IRON).rotateY(Math.PI / 2).translateZ(x)));
+      g.add(boxMesh(0.8, 0.08, 0.5, DARK_WOOD, 0, -0.34, 0));
+      g.add(cylMesh(0.02, 0.025, 0.08, BRASS, 0.36, -0.1, 0, 8).rotateZ(Math.PI / 2));
+      g.position.set(-15.6 + T / 2 + 0.45, 0.42, z);
+      g.rotation.y = Math.PI / 2;
+      shadowed(g);
+      s.add(g);
+      if (i === 0) this.look(g, 'The beer', 'Two casks of the Dragon’s best, and a tap that thirteen dwarves found before they found the kitchen.', undefined, undefined, 3);
+    });
+    this.colliders.push(box(-15.1, -14.6, 0.9, 2.0));
+    const rack = new THREE.Group();
+    for (let r = 0; r < 4; r++) {
+      rack.add(boxMesh(0.3, 0.025, 2.2, DARK_WOOD, 0, 0.35 + r * 0.32, 0));
+      for (let i = 0; i < 9; i++) {
+        const b = bottle(0.26);
+        b.rotation.x = Math.PI / 2;
+        b.position.set(0.02, 0.35 + r * 0.32 + 0.06, -1.0 + i * 0.25);
+        rack.add(b);
+      }
+    }
+    rack.add(boxMesh(0.3, 0.025, 2.2, DARK_WOOD, 0, 1.63, 0));
+    rack.position.set(-13 - T / 2 - 0.18, 0, -14.8);
+    s.add(rack);
+    this.colliders.push(box(-13.35, -14.8, 0.4, 2.3));
+    this.look(rack, 'Old Winyards', 'A strong red wine from the Southfarthing, laid down by his father. He has not opened one since the party, and he has not had a reason not to.', undefined, undefined, 3);
+    s.add(boxMesh(0.9, 0.04, 0.5, stone, wx, 0.8, -16.6 + T / 2 + 0.3));
+    const jug1 = jug('#7a5a3a', 0.22);
+    jug1.position.set(wx - 0.2, 0.82, -16.1);
+    s.add(jug1);
+    // the cold cellar: stone shelves of cheese and butter crocks, hams and a side of bacon from the hooks
+    const cx = -11.7;
+    [-13 - T / 2 - 0.3, -10.4 + T / 2 + 0.3].forEach((x, side) => {
+      [0.5, 0.95].forEach((y, row) => {
+        s.add(boxMesh(0.55, 0.05, 3.0, stone, x, y, -14.8));
+        for (let i = 0; i < 5; i++) {
+          const z = -13.6 - i * 0.6;
+          if ((row + side + i) % 3 === 0) s.add(cylMesh(0.14, 0.14, 0.1, mat(i % 2 ? '#e9c76a' : '#d8b86a', { roughness: 0.8 }), x, y + 0.075, z, 18));
+          else if ((row + side + i) % 3 === 1) { const c = crock(0.2, 0.09); c.position.set(x, y + 0.025, z); s.add(c); }
+          else s.add(boxMesh(0.22, 0.1, 0.16, mat('#f1e3a8', { roughness: 0.7 }), x, y + 0.075, z));
+        }
+      });
+      this.colliders.push(box(x, -14.8, 0.6, 3.1));
+    });
+    [-13.8, -14.6, -15.4].forEach((z, i) => {
+      s.add(cylMesh(0.004, 0.004, 0.22, IRON, cx - 0.75, 1.6, z, 4));
+      const ham = sphereMesh(0.11, mat(i === 1 ? '#8a5a4a' : '#6a3a2e', { roughness: 0.9 }), cx - 0.75, 1.38, z, 10);
+      ham.scale.set(0.8, 1.35, i === 1 ? 0.45 : 0.8);
+      s.add(ham);
+    });
+    this.look(s.children[s.children.length - 1], 'The cold cellar', 'Cheese keeps, butter keeps, and the ham keeps until a dwarf named Bombur looks at it.', undefined, undefined, 3);
+    [[-14.3, -14.8], [-11.7, -14.8]].forEach(([x, z]) => {
+      const light = new THREE.PointLight('#ffb860', 0.9, 5, 2);
+      light.position.set(x, 1.3, z);
+      s.add(light);
+      const ln = lantern();
+      ln.position.set(x, 1.55, z);
+      s.add(ln);
+      const fl = ln.getObjectByName('flame');
+      if (fl) this.flames.push(fl);
+    });
+  }
+
+  /** The oak hall from the entrance to the smoking room: panelled, with a runner, and the spare room shut off it. */
+  private oakhall(): void {
+    const s = this.scene;
+    const runner = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 5.6), new THREE.MeshStandardMaterial({ map: runnerRug(), roughness: 1 }));
+    runner.rotation.x = -Math.PI / 2;
+    runner.position.set(0, 0.012, -8.0);
+    runner.receiveShadow = true;
+    s.add(runner);
+    [-6.4, -9.6].forEach((z) => {
+      const sc = sconce();
+      sc.position.set(0.9 - T / 2 - 0.02, 1.4, z);
+      sc.rotation.y = -Math.PI / 2;
+      s.add(sc);
+      this.flames.push(sc.getObjectByName('flame')!);
+      const light = new THREE.PointLight('#ffb860', 0.8, 5, 2);
+      light.position.set(0.4, 1.5, z);
+      s.add(light);
+    });
+    const pic = framedPicture(0.36, 0.28, 'hill');
+    pic.position.set(0, 1.4, -11.2 + T / 2 + 0.02);
+    s.add(pic);
+    const table = hallTable(this.oak);
+    table.position.set(0, 0, -11.2 + T / 2 + 0.3);
+    table.scale.set(0.8, 1, 0.8);
+    s.add(table);
+    this.colliders.push(box(0, -10.85, 1.0, 0.5));
+  }
+
+  /**
+   * The smoking room, built for The Hobbit: the fire Bilbo sat beside the morning after the
+   * dwarves, with a wizard at his shoulder and a contract on the table.
+   */
+  private smoking(): void {
+    const s = this.scene;
+    const cx = -4.45, back = -13.2;
+    const fp = fireplace(this.brickMat);
+    fp.position.set(cx, 0, back + T / 2 + 0.3);
+    s.add(fp);
+    this.smokingFire.group.position.set(cx, 0.05, back + T / 2 + 0.36);
+    s.add(this.smokingFire.group);
+    this.colliders.push(box(cx, back + 0.3, 2.2, 1.1));
+    this.look(fp, 'The smoking-room fire', 'Lit the morning after the dwarves, for a hobbit who had decided not to go anywhere, and left burning when he went.', undefined, undefined, 3.5);
+    const rugMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.2), new THREE.MeshStandardMaterial({ map: parlourRug(), roughness: 1 }));
+    rugMesh.rotation.x = -Math.PI / 2;
+    rugMesh.position.set(cx, 0.012, back + 2.0);
+    rugMesh.receiveShadow = true;
+    s.add(rugMesh);
+    const chairA = armchair('#5a3a2a');
+    chairA.position.set(cx - 1.1, 0, back + 1.9);
+    chairA.rotation.y = 0.6;
+    const chairB = armchair('#3a4a5a');
+    chairB.position.set(cx + 1.1, 0, back + 1.9);
+    chairB.rotation.y = -0.6;
+    s.add(chairA, chairB);
+    this.colliders.push(box(cx - 1.1, back + 1.9, 0.85, 0.85), box(cx + 1.1, back + 1.9, 0.85, 0.85));
+    s.add(contactShadow(0.9, 0.9, cx - 1.1, back + 1.9), contactShadow(0.9, 0.9, cx + 1.1, back + 1.9));
+    this.look(chairA, 'Bilbo’s chair by the fire', 'He sat here the morning after, with the house empty and the washing-up done, and thought about staying. The thought lasted until the contract.', undefined, undefined, 3);
+    this.look(chairB, 'A chair for a wizard', 'Too small for him. He takes it anyway, and his knees come up to his beard.', undefined, undefined, 3);
+    const table = new THREE.Group();
+    table.add(cylMesh(0.3, 0.3, 0.03, this.oak, 0, 0.52, 0, 24));
+    table.add(turned([[0.05, 0], [0.09, 0.02], [0.04, 0.1], [0.06, 0.25], [0.035, 0.4], [0.05, 0.5]], this.oak, 14));
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const foot = boxMesh(0.24, 0.04, 0.05, this.oak, Math.cos(a) * 0.12, 0.02, Math.sin(a) * 0.12);
+      foot.rotation.y = -a;
+      table.add(foot);
+    }
+    const contract = boxMesh(0.22, 0.004, 0.6, mat('#e9dcbb', { roughness: 0.9 }), 0.02, 0.54, 0.02);
+    contract.rotation.y = 0.25;
+    table.add(contract);
+    const pp = pipe();
+    pp.position.set(-0.12, 0.54, -0.1);
+    pp.rotation.y = 1.2;
+    table.add(pp);
+    table.position.set(cx, 0, back + 2.9);
+    shadowed(table);
+    s.add(table);
+    this.colliders.push(post(cx, back + 2.9, 0.35));
+    this.look(contract, 'The contract', 'Long, and longer unrolled. Terms, provisions, what is owed and what is not, and a paragraph about funeral arrangements that he read twice.', undefined, undefined, 2.6);
+    const shelf = bookcase(this.oak, 1.2, 3, 1.3);
+    shelf.position.set(-8 + T / 2 + 0.17, 0, back + 2.3);
+    shelf.rotation.y = Math.PI / 2;
+    s.add(shelf);
+    this.colliders.push(box(-7.6, back + 2.3, 0.4, 1.3));
+    const tap = tapestry(0.6, 0.7);
+    tap.position.set(cx + 2.4, 1.35, back + T / 2 + 0.02);
+    s.add(tap);
+    [cx - 2.4].forEach((x) => {
+      const pic = framedPicture(0.4, 0.3, 'water');
+      pic.position.set(x, 1.4, back + T / 2 + 0.02);
+      s.add(pic);
+    });
+    [-8.6 - T / 2 - 0.02].forEach((z) => {
+      const sc = sconce();
+      sc.position.set(cx + 2.2, 1.45, z);
+      sc.rotation.y = Math.PI;
+      s.add(sc);
+      this.flames.push(sc.getObjectByName('flame')!);
+    });
+    const light = new THREE.PointLight('#ffc070', 1.4, 7, 2);
+    light.position.set(cx, 1.9, back + 2.2);
+    s.add(light);
+  }
+
+  /** The west hall from the atrium past the study: a runner, a chest, and the guest room, the back room and the back door shut off it. */
+  private westhall(): void {
+    const s = this.scene;
+    const runner = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 7.4), new THREE.MeshStandardMaterial({ map: runnerRug(), roughness: 1 }));
+    runner.rotation.x = -Math.PI / 2;
+    runner.rotation.z = Math.PI / 2;
+    runner.position.set(-21.2, 0.012, -5.9);
+    runner.receiveShadow = true;
+    s.add(runner);
+    [-18.2, -21.6].forEach((x) => {
+      const sc = sconce();
+      sc.position.set(x, 1.4, -7 + T / 2 + 0.02);
+      s.add(sc);
+      this.flames.push(sc.getObjectByName('flame')!);
+      const light = new THREE.PointLight('#ffb860', 0.8, 5, 2);
+      light.position.set(x, 1.5, -6.4);
+      s.add(light);
+    });
+    const chest = smallChest(0.7, 0.4, 0.4);
+    chest.position.set(-21.6, 0, -7 + T / 2 + 0.25);
+    s.add(chest);
+    this.colliders.push(box(-21.6, -6.6, 0.75, 0.45));
+    this.look(chest, 'A chest in the hall', 'Walking sticks, a coil of rope, and the handkerchiefs he did not take.', undefined, undefined, 2.6);
+    const pic = framedPicture(0.34, 0.26, 'lane');
+    pic.position.set(-24.4, 1.45, -7 + T / 2 + 0.02);
+    s.add(pic);
   }
 
   private look(object: THREE.Object3D, name: string, line: string, act?: string, onUse?: () => void, reach?: number): void {

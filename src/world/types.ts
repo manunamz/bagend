@@ -38,6 +38,10 @@ export interface World {
   /** swings the round door open, and shut again once you are through */
   openDoor?(): void;
   shutDoor?(): void;
+  /** the plane in the doorway that shows the other world while the door is open */
+  readonly doorView?: THREE.Mesh;
+  /** what to hide when this world is drawn through the other world's door: its own door, and whatever stands behind it */
+  readonly seenThroughHide?: THREE.Object3D[];
 }
 
 export const box = (cx: number, cz: number, w: number, d: number): Collider =>
