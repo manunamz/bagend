@@ -451,3 +451,165 @@ export const chessboard = (): THREE.CanvasTexture =>
       ctx.fillRect((c / 8) * w, (r / 8) * h, w / 8, h / 8);
     }
   }, 1);
+
+/** Herringbone parquet, as in the parlour at Bag End: short blocks laid in zigzag courses. */
+export const parquet = (repeat = 2): THREE.CanvasTexture =>
+  canvasTexture(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#6a4424';
+    ctx.fillRect(0, 0, w, h);
+    const bw = 64, bh = 20;
+    const tones = ['#9c6a3a', '#8a5c30', '#a87642', '#7e5229', '#b08048'];
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(Math.PI / 4);
+    for (let row = -14; row < 14; row++) {
+      for (let col = -10; col < 10; col++) {
+        const x = col * bw, y = row * bh * 2 + (col % 2 ? 0 : bh);
+        ctx.fillStyle = tones[Math.floor(rnd() * tones.length)];
+        ctx.fillRect(x + 1, y + 1, bw - 2, bh - 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        for (let g = 0; g < 3; g++) ctx.fillRect(x + 4, y + 4 + g * 6 + rnd() * 2, bw - 8, 1);
+        // the next course runs the other way
+        ctx.save();
+        ctx.translate(x + bw / 2, y + bh * 1.5);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillStyle = tones[Math.floor(rnd() * tones.length)];
+        ctx.fillRect(-bw / 2 + 1, -bh / 2 + 1, bw - 2, bh - 2);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+    grain(ctx, w, h, 5000, 0.05);
+  }, repeat);
+
+/** Terracotta tiles for the entrance hall and the kitchen. */
+export const tiles = (repeat = 2): THREE.CanvasTexture =>
+  canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#5a4a3a';
+    ctx.fillRect(0, 0, w, h);
+    const n = 4, t = w / n;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      const g = 0.9 + rnd() * 0.2;
+      ctx.fillStyle = `rgb(${Math.round(160 * g)},${Math.round(92 * g)},${Math.round(58 * g)})`;
+      ctx.fillRect(c * t + 3, r * t + 3, t - 6, t - 6);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(c * t + 3, r * t + 3, t - 6, 4);
+    }
+    grain(ctx, w, h, 3000, 0.08, 2);
+  }, repeat);
+
+/** The parlour rug: a green field of small flowers inside a cream border with a running vine. */
+export const parlourRug = (): THREE.CanvasTexture =>
+  canvasTexture(512, 768, (ctx, w, h) => {
+    ctx.fillStyle = '#e4d6b4';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#2f5a3a';
+    ctx.fillRect(48, 48, w - 96, h - 96);
+    ctx.strokeStyle = '#8a2a22';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(36, 36, w - 72, h - 72);
+    ctx.strokeRect(58, 58, w - 116, h - 116);
+    // the vine in the border
+    ctx.strokeStyle = '#8a2a22';
+    ctx.lineWidth = 2;
+    const vine = (x0: number, y0: number, x1: number, y1: number) => {
+      const n = 24;
+      ctx.beginPath();
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+        const nx = (y1 - y0) / Math.hypot(x1 - x0, y1 - y0), ny = -(x1 - x0) / Math.hypot(x1 - x0, y1 - y0);
+        const s = Math.sin(t * Math.PI * 8) * 6;
+        if (i === 0) ctx.moveTo(x + nx * s, y + ny * s); else ctx.lineTo(x + nx * s, y + ny * s);
+      }
+      ctx.stroke();
+    };
+    vine(48, 24, w - 48, 24); vine(48, h - 24, w - 48, h - 24); vine(24, 48, 24, h - 48); vine(w - 24, 48, w - 24, h - 48);
+    // small flowers in rows across the field
+    for (let r = 0; r < 12; r++) for (let c = 0; c < 8; c++) {
+      const x = 80 + c * 50 + (r % 2) * 25, y = 84 + r * 55;
+      ctx.fillStyle = r % 3 === 0 ? '#d9b24a' : c % 2 ? '#c8403a' : '#e9dcbb';
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(x + Math.cos(a) * 5, y + Math.sin(a) * 5, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#f2e6c8';
+      ctx.beginPath();
+      ctx.arc(x, y, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#7fa060';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y + 6);
+      ctx.lineTo(x + 4, y + 18);
+      ctx.stroke();
+    }
+    grain(ctx, w, h, 6000, 0.08, 2);
+  }, 1);
+
+/** A plate with a painted rim, for the dresser and the wall. */
+export const plateFace = (rim = '#2f5aa0'): THREE.CanvasTexture =>
+  canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#f2ead8';
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, w / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, w / 2 - 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, w / 2 - 18, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(w / 2 + Math.cos(a) * 30, h / 2 + Math.sin(a) * 30, 4, 0, Math.PI * 2);
+      ctx.fillStyle = rim;
+      ctx.fill();
+    }
+  }, 1);
+
+/** Ochre lime plaster, as on the front of Bag End. */
+export const ochre = (): THREE.CanvasTexture =>
+  canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#d9b254';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 60; i++) {
+      ctx.fillStyle = `rgba(${120 + rnd() * 60},${80 + rnd() * 40},${20 + rnd() * 20},${0.04 + rnd() * 0.06})`;
+      ctx.beginPath();
+      ctx.ellipse(rnd() * w, rnd() * h, 10 + rnd() * 40, 6 + rnd() * 24, rnd() * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    grain(ctx, w, h, 8000, 0.07, 2);
+  }, 2);
+
+/** A leaf, for the bushes and the ivy: a pointed oval with a midrib, on a clear ground. */
+export const leafCard = (color = '#3f7a2a', vein = '#8fc060'): THREE.CanvasTexture => {
+  const tex = canvasTexture(64, 64, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 2);
+    ctx.bezierCurveTo(w - 4, h * 0.3, w - 4, h * 0.7, w / 2, h - 2);
+    ctx.bezierCurveTo(4, h * 0.7, 4, h * 0.3, w / 2, 2);
+    ctx.fill();
+    ctx.strokeStyle = vein;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 4);
+    ctx.lineTo(w / 2, h - 4);
+    for (let i = 1; i < 5; i++) {
+      ctx.moveTo(w / 2, 8 + i * 10);
+      ctx.lineTo(w / 2 + 12, 4 + i * 10);
+      ctx.moveTo(w / 2, 8 + i * 10);
+      ctx.lineTo(w / 2 - 12, 4 + i * 10);
+    }
+    ctx.stroke();
+  }, 1);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+};

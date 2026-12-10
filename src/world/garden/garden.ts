@@ -4,7 +4,8 @@ import { Water } from 'three/addons/objects/Water.js';
 
 import { BRASS, DARK_WOOD, IRON, OAK, bench, boxMesh, contactShadow, cylMesh, mat, place, roundDoor, shadowed, slab, sphereMesh } from '../build';
 import { PALETTES, Palette } from '../palette';
-import { brick, canvasTexture, chessboard, fittedStone, flagstones, plaster, signboard, stone, waterNormals } from '../textures';
+import { brick, canvasTexture, chessboard, flagstones, ochre, plaster, signboard, stone, waterNormals } from '../textures';
+import { bush, cabbage, hollyhock, hydrangea, ivy, pot } from './plants';
 import { Collider, Interactable, Seat, TimeOfDay, World, box, post } from '../types';
 import { Grass } from './grass';
 import { Butterflies, Fireflies, Fireworks, Smoke, SmokeRings } from './life';
@@ -17,6 +18,21 @@ import { TreeSpec, Trees } from './trees';
 // films' Hobbiton: low gold, long shadows, smoke going up straight.
 
 export type GardenHooks = { door(): void; sit(): void; say(text: string): void };
+
+/** A hanging lantern for the porch: an iron cage with a warm pane, lit after dark by its light. */
+const lanternOutside = (): THREE.Group => {
+  const g = new THREE.Group();
+  g.add(cylMesh(0.07, 0.08, 0.02, IRON, 0, 0, 0, 8), cylMesh(0.05, 0.07, 0.03, IRON, 0, 0.22, 0, 8));
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.19, 8), new THREE.MeshStandardMaterial({ color: '#ffd080', emissive: '#ffb347', emissiveIntensity: 0.6, transparent: true, opacity: 0.75, roughness: 0.3 })).translateY(0.11));
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    g.add(boxMesh(0.012, 0.2, 0.012, IRON, Math.cos(a) * 0.062, 0.11, Math.sin(a) * 0.062));
+  }
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.006, 6, 12), IRON);
+  ring.position.y = 0.27;
+  g.add(ring);
+  return g;
+};
 
 /** the fences are aged, grey with a little green of moss on them */
 const FENCE = mat('#8a8468', { roughness: 1 });
@@ -102,7 +118,7 @@ export class Garden implements World {
       new THREE.Vector3(-4, 0.8, 6), new THREE.Vector3(3, 0.9, 7.5),
     ]);
     s.add(this.butterflies.group);
-    const chimneyTop = new THREE.Vector3(1.3, heightAt(1.3, -3.6) + 1.45, -3.6);
+    const chimneyTop = new THREE.Vector3(-5.7, heightAt(-5.7, -4.4) + 1.45, -4.4);
     this.smoke = new Smoke(chimneyTop, 36, 0.45, new THREE.Vector3(0.3, 0, 0.12), 0.8);
     s.add(this.smoke.points);
     s.add(this.rings.group);
@@ -209,7 +225,7 @@ export class Garden implements World {
       // the lane
       ctx.fillRect(0, pz(9.7), 512, pz(11.9) - pz(9.7));
       // the house front and the step before the door; the Hill above keeps its grass
-      ctx.fillRect(px(-4.2), pz(-2.0), px(4.2) - px(-4.2), pz(-0.1) - pz(-2.0));
+      ctx.fillRect(px(-19.8), pz(-2.0), px(7.8) - px(-19.8), pz(-0.1) - pz(-2.0));
       ctx.beginPath();
       ctx.ellipse(px(0), pz(0.6), (1.4 / 48) * 512, (0.9 / 48) * 512, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -253,92 +269,147 @@ export class Garden implements World {
 
   private facade(): void {
     const s = this.scene;
-    const front = mat('#ffffff', { map: fittedStone(2), roughness: 1 });
+    // the front of Bag End as the set has it: ochre lime plaster in the face of the Hill, brick
+    // arches round the door and every window, a timber porch over the door, and the turf over all
+    const front = mat('#ffffff', { map: ochre(), roughness: 1 });
     const turf = mat('#4f7a2a', { roughness: 1 });
     const brickMat = mat('#ffffff', { map: brick(2), roughness: 1 });
-    const white = mat('#e9e4d4', { roughness: 0.8 });
+    const frameM = mat('#2f5220', { roughness: 0.8 });
     const g = new THREE.Group();
-    // the face of the Hill, with turf over it
-    const block = new THREE.Mesh(new THREE.BoxGeometry(8.0, 2.3, 1.8), [front, front, turf, front, front, front]);
-    block.position.set(0, 1.15, -1.2);
-    block.receiveShadow = true;
-    block.castShadow = true;
-    g.add(block);
-    g.add(boxMesh(8.0, 0.35, 0.08, brickMat, 0, 0.17, -0.27));
-    // the turf curls over the lip of the wall and round its ends, so the wall is a cut in the Hill
-    const brow = cylMesh(0.5, 0.5, 8.0, turf, 0, 2.3, -0.55, 14);
-    brow.rotation.z = Math.PI / 2;
-    g.add(brow);
-    [-1, 1].forEach((side) => {
-      const shoulder = sphereMesh(1.1, turf, side * 4.1, 1.2, -1.0, 14);
+    const X0 = -19.8, X1 = 7.8;
+    // the front steps in and out along its length, as the set's does, each room its own bay
+    const bays: [number, number, number][] = [[-19.8, -14.7, -0.35], [-14.7, -8.9, -0.1], [-8.9, -2.6, 0.0], [-2.6, 2.6, 0.3], [2.6, 7.8, 0.05]];
+    const bayZ = (x: number): number => (bays.find(([a, b]) => x >= a && x < b) ?? bays[2])[2];
+    bays.forEach(([a, b, dz]) => {
+      const w = b - a, cx = (a + b) / 2;
+      const block = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, 2.3, 1.8), [front, front, turf, front, front, front]);
+      block.position.set(cx, 1.15, -1.2 + dz);
+      block.receiveShadow = true;
+      block.castShadow = true;
+      g.add(block);
+      g.add(boxMesh(w, 0.3, 0.08, brickMat, cx, 0.15, -0.27 + dz));
+      const brow = cylMesh(0.55, 0.55, w + 0.3, turf, cx, 2.3, -0.6 + dz, 14);
+      brow.rotation.z = Math.PI / 2;
+      g.add(brow);
+      // grass hangs down over the lip
+      for (let x = a + 0.5; x < b; x += 0.9) {
+        const tuft = bush(0.3, '#7ab84a', 36, false);
+        tuft.position.set(x + Math.sin(x * 3) * 0.2, 2.05, -0.28 + dz);
+        tuft.rotation.x = 1.1;
+        g.add(tuft);
+      }
+    });
+    [X0 - 0.2, X1 + 0.2].forEach((x) => {
+      const shoulder = sphereMesh(1.3, turf, x, 1.1, -1.0, 14);
       shoulder.scale.set(1, 1.0, 1.3);
       g.add(shoulder);
-      const foot = sphereMesh(0.8, turf, side * 4.3, 0.3, -0.5, 12);
-      foot.scale.set(1.2, 0.6, 1.2);
+      const foot = bush(0.9, '#4a8a34', 160);
+      foot.position.set(x + (x < 0 ? -0.3 : 0.3), 0, -0.3);
       g.add(foot);
     });
-    // the door, with a brick arch round it and a step before it
+    // the door, in its brick arch, with the porch over it and a lantern hanging from the porch
     const door = roundDoor(0.72);
     door.position.set(0.72, 0, 0);
     shadowed(door);
     this.doorPivot.add(door);
-    this.doorPivot.position.set(-0.72, 0.86, -0.25);
+    this.doorPivot.position.set(-0.72, 0.86, -0.25 + 0.3);
     g.add(this.doorPivot);
-    // the dark of the hall behind it, for when it stands open
     const hall = new THREE.Mesh(new THREE.CircleGeometry(0.72, 32), new THREE.MeshBasicMaterial({ color: '#1a1008' }));
-    hall.position.set(0, 0.86, -0.3);
+    hall.position.set(0, 0.86, 0.0);
     g.add(hall);
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.1, 10, 48), brickMat);
-    arch.position.set(0, 0.86, -0.28);
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.11, 10, 48), brickMat);
+    arch.position.set(0, 0.86, 0.02);
     g.add(arch);
-    const step = boxMesh(1.6, 0.08, 0.6, mat('#8a8070', { roughness: 1 }), 0, 0.04, 0.05);
+    const porch = new THREE.Group();
+    porch.add(boxMesh(2.6, 0.14, 0.2, DARK_WOOD, 0, 0, 0));
+    [-1.1, 1.1].forEach((x) => {
+      porch.add(boxMesh(0.12, 0.12, 0.7, DARK_WOOD, x, -0.08, 0.3));
+      const brace = boxMesh(0.1, 0.1, 0.6, DARK_WOOD, x, -0.35, 0.18);
+      brace.rotation.x = -0.9;
+      porch.add(brace);
+    });
+    const roof = boxMesh(2.9, 0.06, 0.9, mat('#5a4030', { roughness: 1 }), 0, 0.14, 0.33);
+    roof.rotation.x = 0.28;
+    porch.add(roof);
+    for (let i = 0; i < 5; i++) {
+      const shingle = boxMesh(2.9, 0.02, 0.18, mat(i % 2 ? '#6a4a36' : '#5a4030', { roughness: 1 }), 0, 0.18 + i * 0.045, 0.72 - i * 0.16);
+      shingle.rotation.x = 0.28;
+      porch.add(shingle);
+    }
+    porch.position.set(0, 2.02, 0.1);
+    g.add(porch);
+    const lamp = lanternOutside();
+    lamp.position.set(0.85, 1.72, 0.55);
+    g.add(lamp);
+    g.add(cylMesh(0.006, 0.006, 0.16, IRON, 0.85, 2.0, 0.55, 4));
+    const lampLight = new THREE.PointLight('#ffb766', 7, 8, 2);
+    lampLight.position.set(0.85, 1.7, 0.7);
+    g.add(lampLight);
+    this.nightOnly.push(lampLight);
+    const step = boxMesh(1.8, 0.1, 0.7, mat('#8a8070', { roughness: 1 }), 0, 0.05, 0.4);
     step.receiveShadow = true;
     g.add(step);
     this.look(door, 'The front door', 'Round, green, with a brass knob in the exact middle. Low on the left someone has scratched a mark in the new paint, and after dark it shows a faint blue.', 'go in', () => this.hooks.door(), 2.4);
-    // two round windows, lit from inside after dark
-    [-2.6, 2.6].forEach((x) => {
+    // the windows of the best rooms, each where its room is, lit from inside after dark
+    [-5.7, -11.7, -17.2, 5.2].forEach((x) => {
       const glow = new THREE.MeshStandardMaterial({ color: '#3a3020', emissive: '#ffb347', emissiveIntensity: 0.3, roughness: 0.3 });
       this.windows.push(glow);
+      const dz = bayZ(x);
       const pane = new THREE.Mesh(new THREE.CircleGeometry(0.4, 32), glow);
-      pane.position.set(x, 1.35, -0.27);
+      pane.position.set(x, 1.3, -0.27 + dz);
       g.add(pane);
-      const frame = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.045, 10, 40), white);
-      frame.position.set(x, 1.35, -0.25);
+      const frame = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.045, 10, 40), frameM);
+      frame.position.set(x, 1.3, -0.24 + dz);
       g.add(frame);
-      g.add(boxMesh(0.8, 0.035, 0.03, white, x, 1.35, -0.24));
-      g.add(boxMesh(0.035, 0.8, 0.03, white, x, 1.35, -0.24));
-      const warch = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.07, 8, 40), brickMat);
-      warch.position.set(x, 1.35, -0.28);
+      g.add(boxMesh(0.8, 0.035, 0.03, frameM, x, 1.3, -0.23 + dz), boxMesh(0.035, 0.8, 0.03, frameM, x, 1.3, -0.23 + dz));
+      const warch = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.08, 8, 40), brickMat);
+      warch.position.set(x, 1.3, -0.28 + dz);
       g.add(warch);
-      // a window box of red geraniums
-      g.add(boxMesh(0.9, 0.16, 0.22, OAK, x, 0.86, -0.15));
-      for (let i = -2; i <= 2; i++) {
-        g.add(sphereMesh(0.06, mat('#c8302a'), x + i * 0.17, 1.02, -0.12, 8));
-        g.add(sphereMesh(0.07, mat('#3a7a2a'), x + i * 0.17 + 0.05, 0.96, -0.08, 8));
+      g.add(boxMesh(1.0, 0.1, 0.25, brickMat, x, 0.78, -0.17 + dz));
+      // a pot of geraniums on the sill
+      const p = pot(0.1);
+      p.position.set(x + 0.2, 0.83, -0.12 + dz);
+      g.add(p);
+    });
+    // pots either side of the door, hydrangeas along the foot of the wall, ivy up it
+    [[-1.3, 0.25, '#c8302a'], [1.4, 0.3, '#e8a0b0'], [-2.6, 0.2, '#c8302a']].forEach(([x, z, c]) => {
+      const p = pot(0.16, c as string);
+      p.position.set(x as number, 0, z as number);
+      g.add(p);
+      this.colliders.push(post(x as number, z as number, 0.2));
+    });
+    [[-8.6, '#8aa0d8'], [-14.5, '#e8a0c0'], [-3.9, '#8aa0d8'], [3.2, '#b8a0d8'], [-19.2, '#8aa0d8']].forEach(([x, c]) => {
+      const h = hydrangea(c as string);
+      h.position.set(x as number, 0, 0.25 + bayZ(x as number));
+      g.add(h);
+      this.colliders.push(post(x as number, 0.25, 0.55));
+    });
+    [[-2.0, 1.9], [2.1, 2.0], [-8.4, 1.6], [-15.9, 2.0], [6.9, 1.5]].forEach(([x, h]) => {
+      const v = ivy(h, 1.1);
+      v.position.set(x, 0.1, -0.26 + bayZ(x));
+      g.add(v);
+    });
+    s.add(g);
+    bays.forEach(([a, b, dz]) => this.colliders.push(box((a + b) / 2, -1.2 + dz, b - a, 1.9)));
+    this.colliders.push(post(X0 - 0.5, -0.5, 1.0), post(X1 + 0.5, -0.5, 1.0));
+    this.look(g.children[0], 'The front of Bag End', 'Ochre plaster in the face of the Hill, brick round every window, and a porch over the door for the rain. The best rooms are along this front, for they are the only ones with windows.', undefined, undefined, 6);
+
+    // the chimneys up on the Hill, over the parlour fire and the kitchen range, smoking
+    [[-5.7, -4.4], [-17.2, -4.6]].forEach(([cx, cz], i) => {
+      const chimney = new THREE.Group();
+      chimney.add(boxMesh(0.55, 1.5, 0.55, brickMat, 0, 0.75, 0));
+      chimney.add(boxMesh(0.7, 0.1, 0.7, brickMat, 0, 1.3, 0));
+      chimney.add(cylMesh(0.14, 0.17, 0.3, mat('#8a5a3a'), 0, 1.45, 0, 12));
+      shadowed(chimney);
+      this.onGround(chimney, cx, cz, -0.2);
+      this.colliders.push(post(cx, cz, 0.5));
+      if (i === 0) this.look(chimney, 'The chimney', 'Smoke from the parlour fire. When it comes out in rings, Bilbo has company, and the company is smoking too.', undefined, undefined, 8);
+      if (i === 1) {
+        const smoke = new Smoke(new THREE.Vector3(cx, heightAt(cx, cz) + 1.45, cz), 24, 0.45, new THREE.Vector3(0.3, 0, 0.12), 0.8);
+        s.add(smoke.points);
+        this.extraSmoke.push(smoke);
       }
     });
-    // a lantern by the door, lit at night
-    const bracket = boxMesh(0.03, 0.03, 0.25, IRON, 1.1, 1.55, -0.15);
-    g.add(bracket);
-    const lamp = boxMesh(0.14, 0.2, 0.14, new THREE.MeshStandardMaterial({ color: '#ffd080', emissive: '#ffb347', emissiveIntensity: 1.5, transparent: true, opacity: 0.8 }), 1.1, 1.42, -0.05);
-    g.add(lamp);
-    const lampLight = new THREE.PointLight('#ffb766', 6, 7, 2);
-    lampLight.position.set(1.1, 1.4, 0.1);
-    g.add(lampLight);
-    this.nightOnly.push(lamp, lampLight);
-    s.add(g);
-    this.colliders.push(box(0, -1.2, 8.0, 1.9), post(-4.3, -0.5, 0.9), post(4.3, -0.5, 0.9));
-
-    // the chimney up on the Hill, smoking
-    const cx = 1.3, cz = -3.6;
-    const chimney = new THREE.Group();
-    chimney.add(boxMesh(0.55, 1.5, 0.55, brickMat, 0, 0.75, 0));
-    chimney.add(boxMesh(0.7, 0.1, 0.7, brickMat, 0, 1.3, 0));
-    chimney.add(cylMesh(0.14, 0.17, 0.3, mat('#8a5a3a'), 0, 1.45, 0, 12));
-    shadowed(chimney);
-    this.onGround(chimney, cx, cz, -0.2);
-    this.colliders.push(post(cx, cz, 0.5));
-    this.look(chimney, 'The chimney', 'Smoke from the study fire. When it comes out in rings, Bilbo has company, and the company is smoking too.', undefined, undefined, 8);
 
     // the bench by the door, for a pipe of a morning
     const b = bench();
@@ -434,7 +505,7 @@ export class Garden implements World {
     const s = this.scene;
     const fz = 9.0;
     const posts: number[] = [];
-    for (let x = -9; x <= 9.01; x += 1.5) if (Math.abs(x) > 0.9) posts.push(x);
+    for (let x = -21; x <= 10.51; x += 1.5) if (Math.abs(x) > 0.9) posts.push(x);
     posts.push(-0.8, 0.8);
     posts.sort((a, b) => a - b);
     const tops = posts.map((x) => new THREE.Vector3(x, heightAt(x, fz) + 0.85, fz));
@@ -448,7 +519,7 @@ export class Garden implements World {
         [0.35, 0.7].forEach((y) => s.add(this.bar(tops[i - 1].clone().setY(heightAt(posts[i - 1], fz) + y), tops[i].clone().setY(heightAt(x, fz) + y), 0.06, FENCE)));
       }
     });
-    this.colliders.push(box(-4.9, fz, 8.2, 0.2), box(4.9, fz, 8.2, 0.2));
+    this.colliders.push(box(-10.9, fz, 20.2, 0.2), box(5.6, fz, 9.6, 0.2));
     // the gate, with the sign on it
     const gate = new THREE.Group();
     const gy = heightAt(0, fz);
@@ -483,25 +554,6 @@ export class Garden implements World {
     const stem = mat('#3f7a2a', { roughness: 1 });
     const leaf = mat('#4a8a32', { roughness: 1 });
 
-    const hollyhock = (x: number, z: number, color: string) => {
-      const g = new THREE.Group();
-      const h = 1.1 + Math.random() * 0.5;
-      g.add(cylMesh(0.012, 0.02, h, stem, 0, h / 2, 0, 6));
-      for (let i = 0; i < 3; i++) {
-        const l = sphereMesh(0.09, leaf, (Math.random() - 0.5) * 0.15, 0.15 + i * 0.12, (Math.random() - 0.5) * 0.15, 8);
-        l.scale.y = 0.35;
-        g.add(l);
-      }
-      const bloom = mat(color, { roughness: 0.9 });
-      for (let y = h * 0.45; y < h; y += 0.11) {
-        const a = y * 17;
-        const f = sphereMesh(0.04, bloom, Math.cos(a) * 0.04, y, Math.sin(a) * 0.04, 8);
-        f.scale.set(1, 0.7, 1);
-        g.add(f);
-      }
-      g.rotation.z = (Math.random() - 0.5) * 0.15;
-      return this.onGround(g, x, z);
-    };
     const sunflower = (x: number, z: number) => {
       const g = new THREE.Group();
       const h = 1.4 + Math.random() * 0.5;
@@ -547,7 +599,7 @@ export class Garden implements World {
     this.onGround(boxMesh(0.12, 0.18, 2.8, stoneMat), -1.2, 2.0, 0.06);
     this.onGround(boxMesh(0.12, 0.18, 2.8, stoneMat), -3.3, 2.0, 0.06);
     const hollies: THREE.Object3D[] = [];
-    ['#e86a8a', '#d83a3a', '#f4e4e0', '#f2c84a', '#c8406a', '#f0a0b0'].forEach((c, i) => hollies.push(hollyhock(-3.0 + (i % 3) * 0.6 + Math.random() * 0.2, 1.0 + Math.floor(i / 3) * 0.8, c)));
+    ['#e86a8a', '#d83a3a', '#f4e4e0', '#f2c84a', '#c8406a', '#f0a0b0'].forEach((c, i) => hollies.push(this.onGround(hollyhock(c), -3.0 + (i % 3) * 0.6 + Math.random() * 0.2, 1.0 + Math.floor(i / 3) * 0.8)));
     lavender(-2.0, 2.9); lavender(-2.7, 2.9); lavender(-1.5, 2.4);
     this.colliders.push(box(-2.25, 2.0, 2.1, 2.8));
     this.look(hollies[0], 'Hollyhocks', 'Along the path the way Belladonna planted them, and every summer since. The bees know the way without being told.', undefined, undefined, 3);
@@ -562,20 +614,8 @@ export class Garden implements World {
     this.look(suns[1], 'Sunflowers', 'Sam Gamgee’s. He talks to them, and they have grown taller for it than any in the Shire, and a good deal taller than Sam.', undefined, undefined, 3);
 
     // the vegetable patch: cabbages in rows, and potatoes
-    const cabbage = (x: number, z: number) => {
-      const g = new THREE.Group();
-      g.add(sphereMesh(0.13, mat('#9bc47a', { roughness: 1 }), 0, 0.12, 0, 10));
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        const l = sphereMesh(0.12, mat('#6fa052', { roughness: 1 }), Math.cos(a) * 0.14, 0.07, Math.sin(a) * 0.14, 8);
-        l.scale.set(1, 0.4, 0.7);
-        l.rotation.y = -a;
-        g.add(l);
-      }
-      return this.onGround(g, x, z);
-    };
     const cabbages: THREE.Object3D[] = [];
-    for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) cabbages.push(cabbage(4.6 + i * 0.7, 3.6 + r * 0.6));
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) cabbages.push(this.onGround(cabbage(), 4.6 + i * 0.7, 3.6 + r * 0.6));
     for (let i = 0; i < 4; i++) {
       const mound = this.onGround(sphereMesh(0.3, soil, 0, 0, 0, 10), 4.6 + i * 0.7, 5.6, -0.12);
       mound.scale.set(1, 0.4, 1.5);
@@ -623,11 +663,11 @@ export class Garden implements World {
       if (name) this.look(g, name, 'Clipped every second Tuesday by Sam, whether it needs it or not. A hedge is mostly an excuse to be in the garden.', undefined, undefined, 3);
       return g;
     };
-    row(-8.6, 0.5, -8.6, 8.5, 'The hedge');
-    row(8.6, 0.5, 8.6, 8.5);
-    row(-9.5, 9.6, -16, 9.6);
-    row(9.5, 9.6, 16, 9.6);
-    this.colliders.push(box(-8.6, 4.5, 1.0, 8.5), box(8.6, 4.5, 1.0, 8.5));
+    row(-21.5, 0.5, -21.5, 8.5, 'The hedge');
+    row(10.2, 0.5, 10.2, 8.5);
+    row(-22.5, 9.6, -30, 9.6);
+    row(11, 9.6, 18, 9.6);
+    this.colliders.push(box(-21.5, 4.5, 1.0, 8.5), box(10.2, 4.5, 1.0, 8.5));
   }
 
   // ---------------------------------------------------------------- the neighbours and the field
@@ -664,10 +704,10 @@ export class Garden implements World {
       this.scene.add(smoke.points);
       this.extraSmoke.push(smoke);
     };
-    hole(-13, -0.6, '#c8a030', 'Number Three, Bagshot Row', 'Where the Gamgees live, under the Hill below Bag End. Smoke means the Gaffer is in, and has opinions about the potatoes.');
-    hole(14.5, -0.8, '#8a2a2a', 'A red door', 'Another hole in the Hill. Its people are at the Green Dragon, where a Brandybuck has promised a song.');
-    hole(-21.5, -2.0, '#3a5a8a', 'A blue door', 'The Boffins’. They keep the quietest hole on the Row and the loudest dog.');
-    hole(22.5, -2.4, '#8a6a2a', 'A brown door', 'Old Noakes, who has opinions about the Bagginses and shares them at the Ivy Bush.');
+    hole(-27, -0.6, '#c8a030', 'Number Three, Bagshot Row', 'Where the Gamgees live, under the Hill below Bag End. Smoke means the Gaffer is in, and has opinions about the potatoes.');
+    hole(15.5, -0.8, '#8a2a2a', 'A red door', 'Another hole in the Hill. Its people are at the Green Dragon, where a Brandybuck has promised a song.');
+    hole(-34, -2.0, '#3a5a8a', 'A blue door', 'The Boffins’. They keep the quietest hole on the Row and the loudest dog.');
+    hole(23.5, -2.4, '#8a6a2a', 'A brown door', 'Old Noakes, who has opinions about the Bagginses and shares them at the Ivy Bush.');
   }
   private extraSmoke: Smoke[] = [];
 
@@ -896,10 +936,10 @@ export class Garden implements World {
     this.look(pumpkin, 'A pumpkin', 'The biggest in the Westfarthing three years running, says Sam, and he keeps the ribbons.', undefined, undefined, 3);
     // cheese wheels on a stump outside the yellow door, and a chessboard outside the red one
     const stump = (x: number, z: number) => this.onGround(cylMesh(0.3, 0.36, 0.45, mat('#5a4030', { roughness: 1 }), 0, 0.22, 0, 12), x, z);
-    stump(-11, 1.2);
+    stump(-25, 1.2);
     const cheese = new THREE.Group();
     [0, 0.12].forEach((y, i) => cheese.add(cylMesh(0.22 - i * 0.02, 0.22 - i * 0.02, 0.11, mat(i ? '#e9c76a' : '#d9a848', { roughness: 0.8 }), 0, 0.5 + y, 0, 18)));
-    this.onGround(cheese, -11, 1.2);
+    this.onGround(cheese, -25, 1.2);
     this.look(cheese, 'Cheese', 'Two wheels left out to breathe, by the yellow door. Whoever lives here has been told about mice and does not believe in them.', undefined, undefined, 4);
     const table = new THREE.Group();
     table.add(boxMesh(0.7, 0.05, 0.7, OAK, 0, 0.6, 0));

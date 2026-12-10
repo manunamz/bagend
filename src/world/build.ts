@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Builders shared by the hole and the garden: materials, the round door, a bench, a lantern.
 // Everything is primitives, soft and a little chunky, in the manner of the films' Hobbiton.
@@ -185,6 +186,44 @@ export const bookStack = (n: number, colors = ['#6b2a1e', '#2e4a2a', '#2a3a5e', 
     y += h;
   }
   return g;
+};
+
+/**
+ * Bakes a group of many small still meshes into one mesh per material, so a bookcase of two
+ * hundred books or a hydrangea of two hundred florets is a handful of draw calls, not hundreds.
+ * Meshes with several materials, instanced meshes and anything named are left as they are.
+ */
+export const mergeByMaterial = (group: THREE.Group): THREE.Group => {
+  group.updateMatrixWorld(true);
+  const buckets = new Map<THREE.Material, { geos: THREE.BufferGeometry[]; cast: boolean; receive: boolean }>();
+  const taken: THREE.Mesh[] = [];
+  group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || Array.isArray(m.material) || m.name) return;
+    const geo = m.geometry.clone();
+    // into the group's own frame
+    const local = new THREE.Matrix4().copy(group.matrixWorld).invert().multiply(m.matrixWorld);
+    geo.applyMatrix4(local);
+    for (const key of Object.keys(geo.attributes)) if (key !== 'position' && key !== 'normal' && key !== 'uv') geo.deleteAttribute(key);
+    if (!geo.getAttribute('uv')) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.getAttribute('position').count * 2), 2));
+    const b = buckets.get(m.material as THREE.Material) ?? { geos: [], cast: false, receive: false };
+    b.geos.push(geo.index ? geo.toNonIndexed() : geo);
+    b.cast ||= m.castShadow;
+    b.receive ||= m.receiveShadow;
+    buckets.set(m.material as THREE.Material, b);
+    taken.push(m);
+  });
+  if (taken.length < 4) return group;
+  for (const m of taken) m.removeFromParent();
+  for (const [material, b] of buckets) {
+    const merged = mergeGeometries(b.geos, false);
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, material);
+    mesh.castShadow = b.cast;
+    mesh.receiveShadow = b.receive;
+    group.add(mesh);
+  }
+  return group;
 };
 
 /** A flat shape with round holes punched in it, in the xy plane. */

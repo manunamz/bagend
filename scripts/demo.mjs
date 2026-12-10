@@ -108,7 +108,7 @@ await wait(600);
 
 // 2. down the hall
 begin('hall');
-await demo('caption', 'A hobbit-hole', 'through the round door and down the hall');
+await demo('caption', 'A hobbit-hole', 'through the round door, into the hall and on into the Hill');
 await page.keyboard.down('KeyW');
 await wait(2300);
 await page.keyboard.up('KeyW');
@@ -116,18 +116,21 @@ await wait(300);
 
 // 3. the study: a pan from the fire to the desk
 begin('study');
-await hook('teleport', 0.8, -0.6, Math.PI * 1.45, -0.05);
-await demo('caption', 'Bilbo’s study', 'a fire, two armchairs, the chest in the corner');
+await hook('teleport', -3.4, -2.3, Math.PI * 0.4, -0.02);
+await demo('caption', 'The parlour', 'a fire under its hood, two armchairs, the desk by the window');
 await wait(800);
-await demo('pan', Math.PI * 0.95, -0.1, 3200);
+await demo('pan', Math.PI * 0.75, -0.06, 3200);
 await wait(300);
 
 // 4. the desk and the papers
 begin('desk');
-await hook('teleport', -1.5, 0.05, Math.PI, -0.45);
+await hook('teleport', -5.7, -3.0, Math.PI, -0.45);
 await demo('caption', 'Sit at the desk', 'and read what he left there');
 await wait(1200);
 await page.keyboard.press('KeyE');
+await wait(600);
+// if the look missed, sit by the hook so the papers still open
+await page.evaluate(() => { if (!window.bagEnd.seated) window.bagEnd.sit('desk'); });
 await wait(1500);
 await demo('caption', '');
 await wait(1500);
@@ -137,12 +140,14 @@ await wait(1000);
 
 // 5. out of the door
 begin('door');
-await hook('teleport', 1.4, -5.3, 0, 0);
+await hook('teleport', 0, -2.6, Math.PI, 0);
 await demo('caption', 'The round green door', 'leads out to the garden');
 await page.keyboard.down('KeyW');
 await wait(900);
 await page.keyboard.up('KeyW');
 await page.keyboard.press('KeyE');
+await wait(400);
+await page.evaluate(() => { if (window.bagEnd.room === 'den') window.bagEnd.useDoor(); });
 await wait(1700);
 await demo('caption', '');
 await wait(600);

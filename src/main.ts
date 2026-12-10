@@ -135,7 +135,7 @@ const goThrough = (to: Room) => {
       fade.classList.remove('on');
       busy = false;
       if (to === 'garden') say(settings.light === 'night' ? 'The Hill at night. Fireflies over the beds, lanterns in the Party Tree.' : 'The garden. Sit on the bench, or follow the path down to the gate.');
-      else say('Home again. The study is through the hall, past the low beam.');
+      else say('Home again. The parlour is on the left, the library on the right, and the passage goes on into the Hill.');
     }, 650);
   }, 1350);
 };
@@ -229,7 +229,7 @@ const closeMenu = () => {
     hud.setTouch(player.touch);
     audio.chord();
     caption();
-    if (settings.start === 'den') say('Through the hall is the study. Mind the beam.', 4500);
+    if (settings.start === 'den') say('The parlour is through the round doorway on the left. Mind the chandelier.', 4500);
   }
   if (!player.touch) player.lock();
 };
@@ -349,10 +349,11 @@ const hook = {
   get freeze() { return frozen; },
   set freeze(v: boolean) { frozen = v; },
   player, enter, sit, stand, applyLight, closeMenu, openMenu, camera, interact, renderer,
+  useDoor() { goThrough(room === 'den' ? 'garden' : 'den'); },
   get room() { return room; },
   get frames() { return frames; },
   get seated() { return seatedOn; },
   look(yaw: number, pitch: number) { player.yaw = yaw; player.pitch = pitch; },
-  teleport(x: number, z: number, yaw: number, pitch = 0) { player.position.set(x, 0, z); player.yaw = yaw; player.pitch = pitch; },
+  teleport(x: number, z: number, yaw: number, pitch = 0) { player.place(new THREE.Vector3(x, 0, z), yaw); player.pitch = pitch; },
 };
 (window as unknown as { bagEnd: unknown }).bagEnd = hook;

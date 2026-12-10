@@ -1,0 +1,95 @@
+# What this project learned from, element by element: repos, articles, pictures, places.
+# See https://learned-from.netlify.app/learn/
+# Nothing here is copied or bundled except the one library named as such; see the README's References.
+learned-from: 1
+learn:
+  # the place
+  - source: neverendingvoyage.com/hobbiton-movie-set-new-zealand
+    what: [the oak built by hand above Bag End, the props outside each hole that say who lives there, fences aged with moss, the yellow door at the bottom of Bagshot Row, the mill, the stone bridge and the lake]
+    kind: [prose, image]
+    by: person
+    date: 2026-12-10
+  - source: newzealand.com/int/campaign/hobbiton-in-360-degrees
+    what: the set in the round, for the feel of the lanes and gardens
+    kind: video
+    by: person
+    date: 2026-12-10
+  - source: steamcommunity.com/sharedfiles/filedetails/?id=2430107937
+    what: a SteamVR rebuild of Bag End from the Weta floor plan; the room list (entrance hall, parlour, dining room, kitchen, study, atrium) and that the plan exists
+    kind: prose
+    by: person
+    date: 2026-12-10
+  - source: i.imgur.com/2cfPU.jpg
+    what: the official Weta floor plan of Bag End, as linked from the Steam item; not yet seen by the agent
+    kind: image
+    by: person
+    date: 2026-12-10
+  - source: tolkien, The Hobbit, chapter one
+    what: "the tunnel wound into the side of the hill with round doors off it on either hand, no stairs, and the best rooms on the left-hand side going in, the only ones with windows, looking over the garden"
+    kind: prose
+    by: agent
+    date: 2026-12-10
+  - source: local photographs of the film set (tmp/, not in the repo)
+    what: [ochre plaster with brick arches round the door and windows, a timber porch over the door with a lantern, stone steps up to it, hydrangeas and pots, the tiled entrance hall with an iron chandelier, the ribbed parlour with the desk by the window and the brick fireplace with a hood, the patterned rug, the round doorway through to the dining room]
+    kind: image
+    by: person
+    date: 2026-12-10
+  # the look
+  - source: github.com/semichenkko (x.com/semichenkko/status/2119960900496978043), the voxel Liberty Island diorama
+    what: detail is parts, not texture; a scene reads as rich when every prop is built from many small pieces placed with intent
+    kind: [image, code]
+    by: person
+    date: 2026-12-10
+  - source: github.com/paulrobello/small-world
+    what: cozy organic forms are mostly material and vertex colour, with a light touch of jitter on silhouettes
+    kind: code
+    by: agent
+    date: 2026-12-10
+  # trees (the one library used as such)
+  - source: github.com/dgreenheck/ez-tree
+    what: [the trees themselves, grown in the page from presets, MIT; bark textures from Poly Haven, CC0]
+    kind: code
+    by: agent
+    date: 2026-12-10
+  - source: tympanus.net/codrops/2025/01/27/fractals-to-forests-creating-realistic-3d-trees-with-three-js
+    what: the per-level branching model behind ez-tree, and why a handful of per-level rules gives a convincing tree
+    kind: prose
+    by: agent
+    date: 2026-12-10
+  - source: github.com/SkyeShark/SeedThree
+    what: looked at for plants; a WebGPU app rather than a library, so nothing used
+    kind: code
+    by: person
+    date: 2026-12-10
+  # grass, water, sky
+  - source: github.com/manunamz/touchgrass
+    what: instanced blades with soft normals in a square that follows the camera and wraps, and wind as a travelling field
+    kind: code
+    by: agent
+    date: 2026-12-10
+  - source: github.com/thebenezer/FluffyGrass
+    what: grass lit with normals bent toward the sky, so blades read as tufts
+    kind: code
+    by: agent
+    date: 2026-12-10
+  - source: threejs.org/examples/#webgl_shaders_ocean
+    what: the Water addon, a planar mirror with a rippling normal map, used for the lake
+    kind: code
+    by: agent
+    date: 2026-12-10
+  - source: github.com/scottstts/Threejs-Awesome-Graphics-Agent-Skills
+    what: [resolve every structure-to-ground interface with a cut terrace or a wall, never a bare ring; bloom only above the brightest non-glowing surface; leaf wind rotates about the stem, not the card centre]
+    kind: prose
+    by: person
+    date: 2026-12-10
+  - source: github.com/majidmanzarpour/threejs-game-skills
+    what: [render budgets for desktop and phone, the fake contact shadow as a radial-gradient plane, selective bloom numbers]
+    kind: prose
+    by: person
+    date: 2026-12-10
+  # the sit-and-read
+  - source: wikibonsai memory-den
+    what: a desk in a cosy room is where your papers open; the prior-art notes on ez-tree, proctree and small-world
+    kind: code
+    by: person
+    date: 2026-12-10

@@ -12,14 +12,14 @@ const ss = (a: number, b: number, x: number): number => {
 export const heightAt = (x: number, z: number): number => {
   const hills = 0.6 * (1.1 * Math.sin(x * 0.09 + 1.3) * Math.cos(z * 0.07 + 0.4) + 0.7 * Math.sin(x * 0.21 + z * 0.15 + 2.0) + 0.35 * Math.cos(z * 0.33 - x * 0.11) - 1.96);
   const far = 2.2 * Math.sin(x * 0.035 + 0.5) * Math.sin(z * 0.03 - 1.0);
-  const terrace = ss(-2.0, -0.5, z) * (1 - ss(8.0, 12.0, z)) * (1 - ss(8.0, 12.0, Math.abs(x)));
-  const nearHill = (1 - ss(-9.0, 1.0, z)) * Math.exp(-((x / 26) ** 2));
+  const terrace = ss(-2.0, -0.5, z) * (1 - ss(8.0, 12.0, z)) * (1 - ss(20.0, 25.0, Math.abs(x + 5)));
+  const nearHill = (1 - ss(-9.0, 1.0, z)) * Math.exp(-(((x + 5) / 32) ** 2));
   const tame = Math.min(1, terrace + nearHill);
   // the bank: steep right behind the door, and either side of the house it comes forward to the
   // door line, so the hole sits in the Hill and not in front of it
-  const zz = z - 1.1 * ss(3.8, 5.2, Math.abs(x));
-  const s = 2.6 * (1 - ss(-1.5, -0.1, zz)) + 5.4 * (1 - ss(-18.0, -1.5, zz));
-  const theHill = Math.exp(-((x / 22) ** 2)) * s * ss(-48, -30, z);
+  const zz = z - 1.1 * ss(13.6, 15.2, Math.abs(x + 6));
+  const s = 2.9 * (1 - ss(-1.5, -0.1, zz)) + 5.1 * (1 - ss(-18.0, -1.5, zz));
+  const theHill = Math.exp(-(((x + 5) / 30) ** 2)) * s * ss(-48, -30, z);
   const field = -3.2 * ss(9.0, 22.0, z);
   // the lake below the Party Field, and the stream that leaves it to the west, under the mill
   const lake = -2.4 * Math.exp(-(((x - 2) / 27) ** 2) - (((z - 47) / 14) ** 2));
@@ -33,12 +33,12 @@ float terrainH(vec2 p) {
   float x = p.x, z = p.y;
   float hills = 0.6 * (1.1 * sin(x * 0.09 + 1.3) * cos(z * 0.07 + 0.4) + 0.7 * sin(x * 0.21 + z * 0.15 + 2.0) + 0.35 * cos(z * 0.33 - x * 0.11) - 1.96);
   float far = 2.2 * sin(x * 0.035 + 0.5) * sin(z * 0.03 - 1.0);
-  float terrace = smoothstep(-2.0, -0.5, z) * (1.0 - smoothstep(8.0, 12.0, z)) * (1.0 - smoothstep(8.0, 12.0, abs(x)));
-  float nearHill = (1.0 - smoothstep(-9.0, 1.0, z)) * exp(-pow(x / 26.0, 2.0));
+  float terrace = smoothstep(-2.0, -0.5, z) * (1.0 - smoothstep(8.0, 12.0, z)) * (1.0 - smoothstep(20.0, 25.0, abs(x + 5.0)));
+  float nearHill = (1.0 - smoothstep(-9.0, 1.0, z)) * exp(-pow((x + 5.0) / 32.0, 2.0));
   float tame = min(1.0, terrace + nearHill);
-  float zz = z - 1.1 * smoothstep(3.8, 5.2, abs(x));
-  float s = 2.6 * (1.0 - smoothstep(-1.5, -0.1, zz)) + 5.4 * (1.0 - smoothstep(-18.0, -1.5, zz));
-  float theHill = exp(-pow(x / 22.0, 2.0)) * s * smoothstep(-48.0, -30.0, z);
+  float zz = z - 1.1 * smoothstep(13.6, 15.2, abs(x + 6.0));
+  float s = 2.9 * (1.0 - smoothstep(-1.5, -0.1, zz)) + 5.1 * (1.0 - smoothstep(-18.0, -1.5, zz));
+  float theHill = exp(-pow((x + 5.0) / 30.0, 2.0)) * s * smoothstep(-48.0, -30.0, z);
   float field = -3.2 * smoothstep(9.0, 22.0, z);
   float lake = -2.4 * exp(-pow((x - 2.0) / 27.0, 2.0) - pow((z - 47.0) / 14.0, 2.0));
   float stream = -1.4 * exp(-pow((z - 47.0) / 2.6, 2.0)) * (1.0 - smoothstep(-26.0, -18.0, x));
@@ -47,7 +47,7 @@ float terrainH(vec2 p) {
 `;
 
 /** The patch of ground round the house that gets a finer mesh, so the bank reads. */
-const FACE = { x0: -13, x1: 13, z0: -11, z1: 2 };
+const FACE = { x0: -26, x1: 14, z0: -11, z1: 2 };
 const SIZE = 220, SEGS = 180;
 const inFace = (x: number, z: number, m = 0) => x > FACE.x0 + m && x < FACE.x1 - m && z > FACE.z0 + m && z < FACE.z1 - m;
 const dip = (x: number, z: number): number => {
