@@ -104,20 +104,48 @@ export const brick = (repeat = 2, mortar = '#b7a98f', tones = ['#8d4a33', '#9c55
     grain(ctx, w, h, 3000, 0.08);
   }, repeat);
 
-/** Field stone, for the garden walls. */
+/** Field stone, warm grey, in small rounded lumps: the well, the bed edging, the odd rock. */
 export const stone = (repeat = 2): THREE.CanvasTexture =>
   canvasTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#7d7566';
+    ctx.fillStyle = '#6f6657';
     ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 70; i++) {
-      const g = 110 + rnd() * 60;
-      ctx.fillStyle = `rgb(${g + 10},${g},${g - 15})`;
+    for (let i = 0; i < 260; i++) {
+      const g = 125 + rnd() * 55;
+      ctx.fillStyle = `rgb(${g + 8},${g},${g - 14})`;
       ctx.beginPath();
-      ctx.ellipse(rnd() * w, rnd() * h, 14 + rnd() * 22, 9 + rnd() * 14, rnd() * 3, 0, Math.PI * 2);
+      ctx.ellipse(rnd() * w, rnd() * h, 7 + rnd() * 10, 5 + rnd() * 7, rnd() * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // lichen, in pale yellow-green patches
+    for (let i = 0; i < 24; i++) {
+      ctx.fillStyle = `rgba(190,185,110,${0.12 + rnd() * 0.18})`;
+      ctx.beginPath();
+      ctx.ellipse(rnd() * w, rnd() * h, 6 + rnd() * 10, 5 + rnd() * 8, rnd() * 3, 0, Math.PI * 2);
       ctx.fill();
     }
     grain(ctx, w, h, 3000, 0.1);
   }, repeat);
+
+/** The face of one stone in a dry-stone wall: warm grey grit, a little lichen, no shapes of its own. */
+export const stoneGrit = (): THREE.CanvasTexture =>
+  canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#b4aa9a';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 30; i++) {
+      const g = 130 + rnd() * 40;
+      ctx.fillStyle = `rgba(${g + 6},${g},${g - 12},${0.3 + rnd() * 0.3})`;
+      ctx.beginPath();
+      ctx.ellipse(rnd() * w, rnd() * h, 8 + rnd() * 20, 6 + rnd() * 14, rnd() * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = `rgba(200,195,120,${0.1 + rnd() * 0.15})`;
+      ctx.beginPath();
+      ctx.ellipse(rnd() * w, rnd() * h, 5 + rnd() * 8, 4 + rnd() * 6, rnd() * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    grain(ctx, w, h, 2500, 0.12);
+  }, 1);
 
 /** Parchment: cream, foxed at the edges, with a few lines of ink if asked. */
 export const parchment = (lines = 0, title = ''): THREE.CanvasTexture =>
@@ -392,19 +420,19 @@ export const flagstones = (repeat = 1): THREE.CanvasTexture =>
     grain(ctx, w, h, 4000, 0.1);
   }, repeat);
 
-/** Fitted field stone laid in courses, as on the front of Bag End. */
+/** Fitted field stone laid in courses, for the mill, the bridge and the inn. */
 export const fittedStone = (repeat = 2): THREE.CanvasTexture =>
   canvasTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#8a8070';
+    ctx.fillStyle = '#6a6052';
     ctx.fillRect(0, 0, w, h);
-    const rows = 5;
+    const rows = 7;
     for (let r = 0; r < rows; r++) {
       let x = r % 2 ? -20 : 0;
       const y = (r / rows) * h;
       while (x < w) {
         const sw = 34 + rnd() * 40, sh = h / rows - 5;
-        const g = 125 + rnd() * 55;
-        ctx.fillStyle = `rgb(${g + 6},${g},${g - 10})`;
+        const g = 128 + rnd() * 50;
+        ctx.fillStyle = `rgb(${g + 10},${g + 2},${g - 12})`;
         ctx.beginPath();
         ctx.moveTo(x + 2, y + 2 + rnd() * 3);
         ctx.lineTo(x + sw - 2, y + 2);
@@ -452,50 +480,61 @@ export const chessboard = (): THREE.CanvasTexture =>
     }
   }, 1);
 
-/** Herringbone parquet, as in the parlour at Bag End: short blocks laid in zigzag courses. */
+/** Basket-weave parquet, as in the parlour at Bag End: short oak blocks in two directions, close in tone. */
 export const parquet = (repeat = 2): THREE.CanvasTexture =>
   canvasTexture(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#6a4424';
+    ctx.fillStyle = '#7a5231';
     ctx.fillRect(0, 0, w, h);
     const bw = 64, bh = 20;
-    const tones = ['#9c6a3a', '#8a5c30', '#a87642', '#7e5229', '#b08048'];
+    const tones = ['#96663a', '#8e5f34', '#9c6c3e', '#8a5b31', '#a07040'];
     ctx.save();
     ctx.translate(w / 2, h / 2);
     ctx.rotate(Math.PI / 4);
+    const block = (x: number, y: number) => {
+      ctx.fillStyle = tones[Math.floor(rnd() * tones.length)];
+      ctx.fillRect(x + 1, y + 1, bw - 2, bh - 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.07)';
+      for (let g = 0; g < 3; g++) ctx.fillRect(x + 4, y + 4 + g * 6 + rnd() * 2, bw - 8, 1);
+    };
     for (let row = -14; row < 14; row++) {
       for (let col = -10; col < 10; col++) {
         const x = col * bw, y = row * bh * 2 + (col % 2 ? 0 : bh);
-        ctx.fillStyle = tones[Math.floor(rnd() * tones.length)];
-        ctx.fillRect(x + 1, y + 1, bw - 2, bh - 2);
-        ctx.fillStyle = 'rgba(0,0,0,0.12)';
-        for (let g = 0; g < 3; g++) ctx.fillRect(x + 4, y + 4 + g * 6 + rnd() * 2, bw - 8, 1);
+        block(x, y);
         // the next course runs the other way
         ctx.save();
         ctx.translate(x + bw / 2, y + bh * 1.5);
         ctx.rotate(Math.PI / 2);
-        ctx.fillStyle = tones[Math.floor(rnd() * tones.length)];
-        ctx.fillRect(-bw / 2 + 1, -bh / 2 + 1, bw - 2, bh - 2);
+        block(-bw / 2, -bh / 2);
         ctx.restore();
       }
     }
     ctx.restore();
-    grain(ctx, w, h, 5000, 0.05);
+    grain(ctx, w, h, 5000, 0.04);
   }, repeat);
 
-/** Terracotta tiles for the entrance hall and the kitchen. */
+/** Small terracotta tiles for the hall, kitchen and pantry: each a little different in tone, thin grout, worn edges. */
 export const tiles = (repeat = 2): THREE.CanvasTexture =>
-  canvasTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#5a4a3a';
+  canvasTexture(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#5c4a3c';
     ctx.fillRect(0, 0, w, h);
-    const n = 4, t = w / n;
+    const n = 8, t = w / n, g = 3;
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-      const g = 0.9 + rnd() * 0.2;
-      ctx.fillStyle = `rgb(${Math.round(160 * g)},${Math.round(92 * g)},${Math.round(58 * g)})`;
-      ctx.fillRect(c * t + 3, r * t + 3, t - 6, t - 6);
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      ctx.fillRect(c * t + 3, r * t + 3, t - 6, 4);
+      const k = 0.9 + rnd() * 0.2;
+      const warm = rnd() * 0.08;
+      ctx.fillStyle = `rgb(${Math.round(181 * k)},${Math.round(99 * k * (1 - warm))},${Math.round(58 * k * (1 - warm * 2))})`;
+      ctx.fillRect(c * t + g, r * t + g, t - 2 * g, t - 2 * g);
+      // a soft worn centre and a lighter top edge, as fired clay has
+      const grd = ctx.createRadialGradient(c * t + t / 2, r * t + t / 2, 4, c * t + t / 2, r * t + t / 2, t * 0.7);
+      grd.addColorStop(0, 'rgba(255,230,200,0.08)');
+      grd.addColorStop(1, 'rgba(60,30,20,0.12)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(c * t + g, r * t + g, t - 2 * g, t - 2 * g);
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      ctx.fillRect(c * t + g, r * t + g, t - 2 * g, 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.fillRect(c * t + g, r * t + t - g - 2, t - 2 * g, 2);
     }
-    grain(ctx, w, h, 3000, 0.08, 2);
+    grain(ctx, w, h, 6000, 0.06, 2);
   }, repeat);
 
 /** The parlour rug: a green field of small flowers inside a cream border with a running vine. */
@@ -584,6 +623,16 @@ export const ochre = (): THREE.CanvasTexture =>
       ctx.ellipse(rnd() * w, rnd() * h, 10 + rnd() * 40, 6 + rnd() * 24, rnd() * 3, 0, Math.PI * 2);
       ctx.fill();
     }
+    // trowel sweeps: soft arcs of lighter and darker render, the way lime plaster is laid on
+    for (let i = 0; i < 70; i++) {
+      const light = rnd() < 0.5;
+      ctx.strokeStyle = light ? `rgba(245,225,150,${0.08 + rnd() * 0.1})` : `rgba(140,100,40,${0.06 + rnd() * 0.08})`;
+      ctx.lineWidth = 3 + rnd() * 7;
+      ctx.beginPath();
+      const a = rnd() * Math.PI * 2;
+      ctx.arc(rnd() * w, rnd() * h, 14 + rnd() * 30, a, a + 0.8 + rnd() * 1.6);
+      ctx.stroke();
+    }
     grain(ctx, w, h, 8000, 0.07, 2);
   }, 2);
 
@@ -598,18 +647,721 @@ export const leafCard = (color = '#3f7a2a', vein = '#8fc060'): THREE.CanvasTextu
     ctx.bezierCurveTo(4, h * 0.7, 4, h * 0.3, w / 2, 2);
     ctx.fill();
     ctx.strokeStyle = vein;
-    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(w / 2, 4);
     ctx.lineTo(w / 2, h - 4);
     for (let i = 1; i < 5; i++) {
       ctx.moveTo(w / 2, 8 + i * 10);
-      ctx.lineTo(w / 2 + 12, 4 + i * 10);
+      ctx.lineTo(w / 2 + 12, 2 + i * 10);
       ctx.moveTo(w / 2, 8 + i * 10);
-      ctx.lineTo(w / 2 - 12, 4 + i * 10);
+      ctx.lineTo(w / 2 - 12, 2 + i * 10);
     }
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }, 1);
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   return tex;
 };
+
+/** A card texture: painted once on a clear ground, clamped so nothing wraps round its edge. */
+const card = (w: number, h: number, paint: Paint): THREE.CanvasTexture => {
+  const tex = canvasTexture(w, h, (ctx, cw, ch) => {
+    ctx.clearRect(0, 0, cw, ch);
+    paint(ctx, cw, ch);
+  }, 1);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+};
+
+/** A midrib from the stem to the tip and side veins leaning toward the tip, faint. */
+const veins = (ctx: CanvasRenderingContext2D, x: number, yStem: number, yTip: number, color: string, pairs: number, spread: number, alpha = 0.5): void => {
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(x, yStem);
+  ctx.lineTo(x, yTip);
+  for (let i = 1; i <= pairs; i++) {
+    const t = i / (pairs + 1);
+    const y = yStem + (yTip - yStem) * t;
+    const len = spread * (1 - t * 0.6);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + len, y - len * 0.6);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - len, y - len * 0.6);
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+};
+
+/**
+ * A round, shallowly lobed leaf with a crinkled edge and veins fanning from the stem, the
+ * hollyhock's and the geranium's. The stem is at the bottom of the card.
+ */
+export const roundLeaf = (color = '#4a8a34', vein = '#a8d070'): THREE.CanvasTexture =>
+  card(64, 64, (ctx, w, h) => {
+    const cx = w / 2, cy = h * 0.46, r = w * 0.46;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i <= 84; i++) {
+      const a = (i / 84) * Math.PI * 2;
+      const lobe = 1 + 0.07 * Math.cos(a * 7) + 0.03 * Math.cos(a * 19);
+      const rr = r * lobe;
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 0.98;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    // the stem's notch at the bottom
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.beginPath();
+    ctx.moveTo(cx - 5, h);
+    ctx.lineTo(cx, h * 0.72);
+    ctx.lineTo(cx + 5, h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = vein;
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < 7; i++) {
+      const a = -Math.PI / 2 + (i - 3) * 0.42;
+      ctx.moveTo(cx, h * 0.74);
+      ctx.lineTo(cx + Math.cos(a) * r * 0.92, cy + Math.sin(a) * r * 0.92 + (h * 0.74 - cy) * 0.2);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  });
+
+/** A heart-shaped leaf with pinnate veins, the hydrangea's and the sunflower's; the stem sits in the notch at the bottom. */
+export const heartLeaf = (color = '#3f7e2c', vein = '#9ccc66'): THREE.CanvasTexture =>
+  card(64, 64, (ctx, w, h) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 2);
+    ctx.bezierCurveTo(w * 0.95, h * 0.2, w * 0.98, h * 0.6, w / 2, h - 2);
+    ctx.bezierCurveTo(w * 0.02, h * 0.6, w * 0.05, h * 0.2, w / 2, 2);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.beginPath();
+    ctx.moveTo(w / 2 - 7, h);
+    ctx.lineTo(w / 2, h * 0.82);
+    ctx.lineTo(w / 2 + 7, h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    veins(ctx, w / 2, h * 0.84, 4, vein, 5, 18);
+  });
+
+/** A cabbage leaf: broad, blue-green, with wide pale veins and a frilled edge. */
+export const cabbageLeaf = (color = '#7fae6a', vein = '#dcecc4'): THREE.CanvasTexture =>
+  card(64, 64, (ctx, w, h) => {
+    const cx = w / 2, cy = h * 0.48, r = w * 0.47;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i <= 96; i++) {
+      const a = (i / 96) * Math.PI * 2;
+      const rr = r * (1 + 0.05 * Math.sin(a * 11) + 0.03 * Math.sin(a * 23 + 1));
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 1.04;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    // a paler bloom toward the heart
+    const g = ctx.createRadialGradient(cx, h * 0.8, 2, cx, h * 0.8, r * 1.2);
+    g.addColorStop(0, 'rgba(230,240,200,0.3)');
+    g.addColorStop(1, 'rgba(230,240,200,0)');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = vein;
+    ctx.globalAlpha = 0.8;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(cx, h - 2);
+    ctx.lineTo(cx, 6);
+    for (let i = 0; i < 4; i++) {
+      const y = h * 0.78 - i * h * 0.16;
+      ctx.moveTo(cx, y);
+      ctx.quadraticCurveTo(cx + 12, y - 8, cx + 24 - i * 3, y - 16);
+      ctx.moveTo(cx, y);
+      ctx.quadraticCurveTo(cx - 12, y - 8, cx - 24 + i * 3, y - 16);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  });
+
+/** An ivy leaf: three lobes and a point, dark with pale veins; stem at the bottom. */
+export const ivyLeaf = (color = '#2f6a22', vein = '#9ccc66'): THREE.CanvasTexture =>
+  card(64, 64, (ctx, w, h) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 2);
+    ctx.quadraticCurveTo(w * 0.62, h * 0.3, w * 0.7, h * 0.3);
+    ctx.quadraticCurveTo(w * 0.98, h * 0.2, w * 0.95, h * 0.5);
+    ctx.quadraticCurveTo(w * 0.9, h * 0.8, w * 0.62, h * 0.84);
+    ctx.lineTo(w / 2, h - 2);
+    ctx.lineTo(w * 0.38, h * 0.84);
+    ctx.quadraticCurveTo(w * 0.1, h * 0.8, w * 0.05, h * 0.5);
+    ctx.quadraticCurveTo(w * 0.02, h * 0.2, w * 0.3, h * 0.3);
+    ctx.quadraticCurveTo(w * 0.38, h * 0.3, w / 2, 2);
+    ctx.fill();
+    ctx.strokeStyle = vein;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, h - 4);
+    ctx.lineTo(w / 2, 6);
+    ctx.moveTo(w / 2, h * 0.7);
+    ctx.lineTo(w * 0.88, h * 0.42);
+    ctx.moveTo(w / 2, h * 0.7);
+    ctx.lineTo(w * 0.12, h * 0.42);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  });
+
+/** A potato leaf: a stalk with pairs of leaflets and one at the tip; stem at the bottom. */
+export const pinnateLeaf = (color = '#2f6a22', vein = '#86b85a'): THREE.CanvasTexture =>
+  card(64, 64, (ctx, w, h) => {
+    ctx.strokeStyle = vein;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, h - 2);
+    ctx.lineTo(w / 2, 10);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    const leaflet = (x: number, y: number, a: number, s: number) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.ellipse(0, -s * 0.9, s * 0.62, s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    for (let i = 0; i < 3; i++) {
+      const y = h * 0.82 - i * h * 0.24, s = 11 - i;
+      leaflet(w / 2, y, -0.95, s);
+      leaflet(w / 2, y, 0.95, s);
+    }
+    leaflet(w / 2, 22, 0, 12);
+  });
+
+/** One petal, white, lit at the edge and deeper at its base, for the material to tint: the stem end is at the bottom. */
+export const petalCard = (): THREE.CanvasTexture =>
+  card(32, 48, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, h, 0, 0);
+    g.addColorStop(0, '#c89090');
+    g.addColorStop(0.35, '#f4e6e6');
+    g.addColorStop(1, '#ffffff');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, h - 1);
+    ctx.bezierCurveTo(w * 1.05, h * 0.7, w * 1.02, h * 0.1, w * 0.62, 3);
+    ctx.quadraticCurveTo(w / 2, 7, w * 0.38, 3);
+    ctx.bezierCurveTo(-w * 0.02, h * 0.1, -w * 0.05, h * 0.7, w / 2, h - 1);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = -1; i <= 1; i++) {
+      ctx.moveTo(w / 2, h - 4);
+      ctx.lineTo(w / 2 + i * 7, 10);
+    }
+    ctx.stroke();
+  });
+
+/** A single hydrangea floret: four round petals and an eye, white, for the material to tint. */
+export const floretCard = (): THREE.CanvasTexture =>
+  card(32, 32, (ctx, w, h) => {
+    ctx.fillStyle = '#f0f0f0';
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      ctx.beginPath();
+      ctx.ellipse(w / 2 + Math.cos(a) * 8, h / 2 + Math.sin(a) * 8, 7.5, 6, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c8c8d8';
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+/** The inside of a foxglove bell: white, with dark-ringed spots toward the mouth (the top of the card). */
+export const bellSpots = (): THREE.CanvasTexture => {
+  const tex = canvasTexture(64, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    const g = ctx.createLinearGradient(0, h, 0, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0)');
+    g.addColorStop(1, 'rgba(255,245,240,0.6)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) {
+      const x = rnd() * w, y = h * 0.52 - rnd() * h * 0.5, r = 1.6 + rnd() * 1.6;
+      ctx.fillStyle = '#5a1030';
+      ctx.beginPath();
+      ctx.arc(x, y, r + 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f8f0f4';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }, 1);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+};
+
+/** A lavender spike: small purple florets stacked up a grey-green stalk, tapering; stalk at the bottom. */
+export const spikeCard = (): THREE.CanvasTexture =>
+  card(16, 64, (ctx, w, h) => {
+    ctx.strokeStyle = '#8aa082';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, h);
+    ctx.lineTo(w / 2, 14);
+    ctx.stroke();
+    for (let i = 0; i < 9; i++) {
+      const y = h * 0.68 - i * 4.4, s = 3.4 - i * 0.22;
+      ctx.fillStyle = i % 2 ? '#8a68c0' : '#7a56b0';
+      ctx.beginPath();
+      ctx.ellipse(w / 2 - s * 0.9, y, s * 0.9, s * 0.65, 0.4, 0, Math.PI * 2);
+      ctx.ellipse(w / 2 + s * 0.9, y + 1.5, s * 0.9, s * 0.65, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#9a80cc';
+    ctx.beginPath();
+    ctx.ellipse(w / 2, 10, 2.2, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+/** A clump of reed for the shore: tall blades fanning from the base and one bulrush head. */
+export const reedCard = (): THREE.CanvasTexture =>
+  card(64, 256, (ctx, w, h) => {
+    const blade = (x0: number, x1: number, top: number, width: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x0 - width, h);
+      ctx.quadraticCurveTo(x0 + (x1 - x0) * 0.3 - width * 0.5, h * 0.55, x1, top);
+      ctx.quadraticCurveTo(x0 + (x1 - x0) * 0.3 + width * 0.5, h * 0.55, x0 + width, h);
+      ctx.fill();
+    };
+    blade(w * 0.5, w * 0.1, h * 0.22, 3.2, '#5f8a3a');
+    blade(w * 0.52, w * 0.9, h * 0.3, 3.0, '#6f9a44');
+    blade(w * 0.48, w * 0.3, h * 0.05, 2.6, '#7aa850');
+    blade(w * 0.5, w * 0.68, h * 0.12, 2.4, '#88b058');
+    // the bulrush: a straight stem and a brown velvet head
+    ctx.strokeStyle = '#8a9a50';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5, h);
+    ctx.lineTo(w * 0.58, h * 0.1);
+    ctx.stroke();
+    ctx.fillStyle = '#5a3a1e';
+    ctx.beginPath();
+    ctx.roundRect(w * 0.58 - 2.5, h * 0.1, 5, h * 0.1, 2.5);
+    ctx.fill();
+    ctx.strokeStyle = '#8a9a50';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.58, h * 0.1);
+    ctx.lineTo(w * 0.6, h * 0.04);
+    ctx.stroke();
+  });
+
+/**
+ * Relief for a painted texture: a normal map made from its brightness, so bricks stand out of
+ * their mortar, grain runs along a plank and plaster has a tooth, all of it catching the light.
+ * `invert` makes dark parts the high ones; `strength` is how deep the relief reads.
+ */
+export const normalFrom = (tex: THREE.CanvasTexture, strength = 2, invert = false, blur = 1): THREE.CanvasTexture => {
+  const src = tex.image as HTMLCanvasElement;
+  const w = src.width, h = src.height;
+  const sctx = src.getContext('2d')!;
+  const data = sctx.getImageData(0, 0, w, h).data;
+  const height = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const l = (data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11) / 255;
+    height[i] = invert ? 1 - l : l;
+  }
+  // a little blur so the relief is soft, as plaster and stone are
+  const at = (x: number, y: number) => height[((y + h) % h) * w + ((x + w) % w)];
+  const soft = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let sum = 0, n = 0;
+    for (let dy = -blur; dy <= blur; dy++) for (let dx = -blur; dx <= blur; dx++) { sum += at(x + dx, y + dy); n++; }
+    soft[y * w + x] = sum / n;
+  }
+  const sat = (x: number, y: number) => soft[((y + h) % h) * w + ((x + w) % w)];
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const octx = out.getContext('2d')!;
+  const img = octx.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = (sat(x + 1, y) - sat(x - 1, y)) * strength;
+    const dy = (sat(x, y + 1) - sat(x, y - 1)) * strength;
+    const len = Math.hypot(dx, dy, 1);
+    const i = (y * w + x) * 4;
+    img.data[i] = ((-dx / len) * 0.5 + 0.5) * 255;
+    img.data[i + 1] = ((dy / len) * 0.5 + 0.5) * 255;
+    img.data[i + 2] = ((1 / len) * 0.5 + 0.5) * 255;
+    img.data[i + 3] = 255;
+  }
+  octx.putImageData(img, 0, 0);
+  const n = new THREE.CanvasTexture(out);
+  n.wrapS = n.wrapT = THREE.RepeatWrapping;
+  n.repeat.copy(tex.repeat);
+  n.anisotropy = 4;
+  return n;
+};
+
+/** A woven cloth for cushions and chairs: a fine twill with a little colour noise. */
+export const weave = (color: string): THREE.CanvasTexture =>
+  canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 2) {
+      for (let x = 0; x < w; x += 2) {
+        const k = ((x + y) / 2) % 2 ? 0.08 : -0.06;
+        ctx.fillStyle = `rgba(${k > 0 ? 255 : 0},${k > 0 ? 255 : 0},${k > 0 ? 255 : 0},${Math.abs(k)})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+    grain(ctx, w, h, 1500, 0.08);
+  }, 6);
+
+/** Rough-sawn wood for fences and posts: grey, split, mossy at the foot. */
+export const roughWood = (): THREE.CanvasTexture =>
+  canvasTexture(128, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#8a8468';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 24; i++) {
+      ctx.strokeStyle = `rgba(40,35,25,${0.1 + rnd() * 0.25})`;
+      ctx.lineWidth = 1 + rnd() * 2;
+      ctx.beginPath();
+      const x = rnd() * w;
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + (rnd() - 0.5) * 8, h);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(70,110,50,0.35)';
+    for (let i = 0; i < 30; i++) ctx.fillRect(rnd() * w, h * 0.75 + rnd() * h * 0.25, 2 + rnd() * 4, 1 + rnd() * 3);
+    grain(ctx, w, h, 2500, 0.1);
+  }, 1);
+
+/** A small flower for the lawn: a bloom on a clear ground, drawn as a card; petals and heart to taste. */
+export const lawnFlower = (color: string, petals = 6, heart = '#f2d060', petalLength = 6): THREE.CanvasTexture => {
+  const tex = canvasTexture(32, 32, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = color;
+    for (let i = 0; i < petals; i++) {
+      const a = (i / petals) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.ellipse(w / 2 + Math.cos(a) * 8, h / 2 + Math.sin(a) * 8, petalLength, Math.min(4, 11 / petals + 2), a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = heart;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }, 1);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+};
+
+/** The dirt of the ground where grass thins: brown with pebbles and roots, for a detail layer. */
+export const groundDetail = (): THREE.CanvasTexture =>
+  canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#7a8a4a';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = `rgba(${90 + rnd() * 60},${110 + rnd() * 60},${40 + rnd() * 30},${0.2 + rnd() * 0.3})`;
+      ctx.beginPath();
+      ctx.ellipse(rnd() * w, rnd() * h, 8 + rnd() * 30, 6 + rnd() * 20, rnd() * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    grain(ctx, w, h, 5000, 0.08, 2);
+  }, 1);
+
+/** A small random of its own, so a texture added later does not reshuffle the ones made after it. */
+const localRnd = (seed: number): (() => number) => {
+  let v = seed;
+  return () => {
+    v = (v * 16807 + 11) % 2147483647;
+    return (v & 0x7fffffff) / 2147483647;
+  };
+};
+
+/** Smooth lime plaster for the inside of the hole: cream, with a soft warm drift and faint trowel sweeps. */
+export const limePlaster = (base = '#e9dcc2'): THREE.CanvasTexture =>
+  canvasTexture(512, 512, (ctx, w, h) => {
+    const r = localRnd(31);
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, w, h);
+    // broad soft drifts of warmth, a hand span and larger, wrapped so the tile has no seam
+    for (let i = 0; i < 18; i++) {
+      const x = r() * w, y = r() * h, rad = 60 + r() * 140;
+      const grd = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      grd.addColorStop(0, r() < 0.5 ? 'rgba(150,110,60,0.05)' : 'rgba(255,255,245,0.05)');
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grd;
+      [[0, 0], [-w, 0], [w, 0], [0, -h], [0, h]].forEach(([ox, oy]) => ctx.fillRect(x - rad + ox, y - rad + oy, rad * 2, rad * 2));
+    }
+    // trowel sweeps: faint arcs, as a plasterer leaves them
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 70; i++) {
+      const x = r() * w, y = r() * h, rad = 30 + r() * 70, a0 = r() * Math.PI * 2;
+      ctx.strokeStyle = r() < 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(90,60,30,0.035)';
+      ctx.lineWidth = 2 + r() * 5;
+      ctx.beginPath();
+      ctx.arc(x, y, rad, a0, a0 + 0.6 + r() * 0.9);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 9000; i++) {
+      const v = Math.floor(r() * 255);
+      ctx.fillStyle = `rgba(${v},${v},${v},0.03)`;
+      ctx.fillRect(r() * w, r() * h, 1, 1);
+    }
+  }, 2);
+
+/** Small old brick for the hearth and the range: muted, close-set, with dark mortar. */
+export const brickIndoor = (repeat = 2): THREE.CanvasTexture =>
+  canvasTexture(256, 256, (ctx, w, h) => {
+    const r = localRnd(57);
+    ctx.fillStyle = '#4a3a32';
+    ctx.fillRect(0, 0, w, h);
+    const bh = 16, bw = 40;
+    const tones = ['#7a3a2e', '#84443a', '#6e3328', '#8a4a3c', '#74392d'];
+    for (let row = 0; row < h / bh; row++) {
+      const off = row % 2 ? bw / 2 : 0;
+      for (let col = -1; col < w / bw + 1; col++) {
+        ctx.fillStyle = tones[Math.floor(r() * tones.length)];
+        ctx.fillRect(col * bw + off + 1.5, row * bh + 1.5, bw - 3, bh - 3);
+        ctx.fillStyle = 'rgba(0,0,0,0.15)';
+        ctx.fillRect(col * bw + off + 1.5, row * bh + bh - 3.5, bw - 3, 2);
+      }
+    }
+    for (let i = 0; i < 2500; i++) {
+      const v = Math.floor(r() * 255);
+      ctx.fillStyle = `rgba(${v},${v},${v},0.07)`;
+      ctx.fillRect(r() * w, r() * h, 1, 1);
+    }
+  }, repeat);
+
+/** A long runner for the halls: a brick-red field with a cream border and a ladder of diamonds down it. */
+export const runnerRug = (): THREE.CanvasTexture =>
+  canvasTexture(256, 1024, (ctx, w, h) => {
+    const r = localRnd(83);
+    ctx.fillStyle = '#e4d6b4';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#7a2e22';
+    ctx.fillRect(22, 22, w - 44, h - 44);
+    ctx.strokeStyle = '#2f5a3a';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(34, 34, w - 68, h - 68);
+    for (let i = 0; i < 9; i++) {
+      const y = 90 + i * 106, cx = w / 2;
+      ctx.fillStyle = '#e4d6b4';
+      ctx.beginPath();
+      ctx.moveTo(cx, y - 40); ctx.lineTo(cx + 44, y); ctx.lineTo(cx, y + 40); ctx.lineTo(cx - 44, y); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#2f5a3a';
+      ctx.beginPath();
+      ctx.moveTo(cx, y - 22); ctx.lineTo(cx + 24, y); ctx.lineTo(cx, y + 22); ctx.lineTo(cx - 24, y); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#d9b24a';
+      ctx.beginPath();
+      ctx.arc(cx, y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      [-1, 1].forEach((s) => {
+        ctx.beginPath();
+        ctx.moveTo(cx + s * 78, y - 12); ctx.lineTo(cx + s * 90, y); ctx.lineTo(cx + s * 78, y + 12); ctx.lineTo(cx + s * 66, y); ctx.closePath();
+        ctx.fill();
+      });
+    }
+    // the fringe at both ends
+    ctx.strokeStyle = '#d8ccb0';
+    ctx.lineWidth = 2;
+    for (let x = 26; x < w - 24; x += 6) {
+      ctx.beginPath(); ctx.moveTo(x, 2); ctx.lineTo(x + 1, 20); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, h - 20); ctx.lineTo(x + 1, h - 2); ctx.stroke();
+    }
+    for (let i = 0; i < 6000; i++) {
+      const v = Math.floor(r() * 255);
+      ctx.fillStyle = `rgba(${v},${v},${v},0.08)`;
+      ctx.fillRect(r() * w, r() * h, 2, 2);
+    }
+  }, 1);
+
+/** A small painting to hang: a view of the Shire in the manner of a parlour watercolour. */
+export const painting = (kind: 'hill' | 'water' | 'tree' | 'lane'): THREE.CanvasTexture =>
+  canvasTexture(192, 144, (ctx, w, h) => {
+    const r = localRnd(kind.length * 11 + kind.charCodeAt(0));
+    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.6);
+    sky.addColorStop(0, '#9fb4cf');
+    sky.addColorStop(1, '#e8d6b0');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    // far hills, two ranges, then the near field
+    ctx.fillStyle = '#8fa07a';
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.5);
+    for (let x = 0; x <= w; x += 16) ctx.lineTo(x, h * 0.45 + Math.sin(x * 0.05 + 1) * 8 + r() * 3);
+    ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#6f9a4a';
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.62);
+    for (let x = 0; x <= w; x += 16) ctx.lineTo(x, h * 0.6 + Math.cos(x * 0.04) * 10);
+    ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#5c8a3c';
+    ctx.fillRect(0, h * 0.78, w, h * 0.22);
+    if (kind === 'water') {
+      ctx.fillStyle = '#7f9fb8';
+      ctx.beginPath();
+      ctx.ellipse(w * 0.55, h * 0.8, w * 0.4, h * 0.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#6a5a42';
+      ctx.fillRect(w * 0.7, h * 0.56, 22, 26);
+      ctx.fillStyle = '#4a3a2a';
+      ctx.beginPath(); ctx.moveTo(w * 0.7 - 4, h * 0.56); ctx.lineTo(w * 0.7 + 11, h * 0.46); ctx.lineTo(w * 0.7 + 26, h * 0.56); ctx.closePath(); ctx.fill();
+    }
+    if (kind === 'hill') {
+      ctx.fillStyle = '#4f7a35';
+      ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.72, w * 0.32, h * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3f6b2a';
+      ctx.beginPath(); ctx.arc(w * 0.5, h * 0.78, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e3c070';
+      ctx.beginPath(); ctx.arc(w * 0.5, h * 0.78, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+    if (kind === 'tree' || kind === 'hill') {
+      const tx = kind === 'tree' ? w * 0.45 : w * 0.5, ty = kind === 'tree' ? h * 0.7 : h * 0.55;
+      ctx.fillStyle = '#5a3f28';
+      ctx.fillRect(tx - 3, ty, 6, kind === 'tree' ? 30 : 14);
+      ctx.fillStyle = '#3f6b2a';
+      for (let i = 0; i < 7; i++) {
+        ctx.beginPath();
+        ctx.arc(tx + (r() - 0.5) * 36, ty - 8 - r() * 22, 10 + r() * 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (kind === 'lane') {
+      ctx.fillStyle = '#c9b48a';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.3, h); ctx.lineTo(w * 0.52, h * 0.62); ctx.lineTo(w * 0.56, h * 0.62); ctx.lineTo(w * 0.78, h); ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#7a6a4a';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(w * 0.2, h * 0.82); ctx.lineTo(w * 0.48, h * 0.66); ctx.stroke();
+    }
+    // darker corners, and the tooth of the paper
+    const vig = ctx.createRadialGradient(w / 2, h / 2, w * 0.3, w / 2, h / 2, w * 0.75);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(60,40,20,0.25)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1500; i++) {
+      const v = Math.floor(r() * 255);
+      ctx.fillStyle = `rgba(${v},${v},${v},0.05)`;
+      ctx.fillRect(r() * w, r() * h, 1, 1);
+    }
+  }, 1);
+
+/** A painted portrait: a hobbit bust on a dark ground, in the way of a parlour miniature. */
+export const portrait = (skin: string, coat: string, hair: string, collar = '#f0e8d8'): THREE.CanvasTexture =>
+  canvasTexture(96, 128, (ctx, w, h) => {
+    const bg = ctx.createRadialGradient(w / 2, h * 0.4, 10, w / 2, h * 0.5, w * 0.8);
+    bg.addColorStop(0, '#6a5a44');
+    bg.addColorStop(1, '#2e2418');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    // shoulders and coat, a collar
+    ctx.fillStyle = coat;
+    ctx.beginPath();
+    ctx.moveTo(6, h); ctx.quadraticCurveTo(w * 0.2, h * 0.68, w * 0.5, h * 0.66); ctx.quadraticCurveTo(w * 0.8, h * 0.68, w - 6, h); ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = collar;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.36, h * 0.66); ctx.lineTo(w * 0.5, h * 0.82); ctx.lineTo(w * 0.64, h * 0.66); ctx.closePath();
+    ctx.fill();
+    // neck and head
+    ctx.fillStyle = skin;
+    ctx.fillRect(w * 0.42, h * 0.52, w * 0.16, h * 0.16);
+    ctx.beginPath();
+    ctx.ellipse(w / 2, h * 0.42, w * 0.2, h * 0.17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // curly hair over the brow and round the ears
+    ctx.fillStyle = hair;
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI + (i / 8) * Math.PI;
+      ctx.beginPath();
+      ctx.arc(w / 2 + Math.cos(a) * w * 0.19, h * 0.4 + Math.sin(a) * h * 0.15, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // eyes, a nose, a pleased mouth, and the cheeks of a hobbit who eats well
+    ctx.fillStyle = '#2a1a10';
+    ctx.beginPath(); ctx.arc(w * 0.44, h * 0.42, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w * 0.56, h * 0.42, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(80,40,20,0.6)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(w * 0.5, h * 0.43); ctx.lineTo(w * 0.52, h * 0.48); ctx.stroke();
+    ctx.beginPath(); ctx.arc(w * 0.5, h * 0.5, 5, 0.2, Math.PI - 0.2); ctx.stroke();
+    ctx.fillStyle = 'rgba(220,120,110,0.25)';
+    ctx.beginPath(); ctx.arc(w * 0.4, h * 0.48, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w * 0.6, h * 0.48, 4, 0, Math.PI * 2); ctx.fill();
+    // the craquelure of age
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+    ctx.lineWidth = 0.6;
+    const r = localRnd(5);
+    for (let i = 0; i < 30; i++) {
+      const x = r() * w, y = r() * h;
+      ctx.beginPath();
+      ctx.moveTo(x, y); ctx.lineTo(x + (r() - 0.5) * 20, y + (r() - 0.5) * 20);
+      ctx.stroke();
+    }
+  }, 1);
+
+/** The face of a barometer: a cream dial marked from Stormy round to Dry, the needle on Change. */
+export const dialFace = (): THREE.CanvasTexture =>
+  canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#efe6cf';
+    ctx.beginPath(); ctx.arc(w / 2, h / 2, w / 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#3a2a1a';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(w / 2, h / 2, w / 2 - 6, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 40; i++) {
+      const a = Math.PI * 0.75 + (i / 39) * Math.PI * 1.5;
+      const r0 = i % 5 ? w / 2 - 10 : w / 2 - 14;
+      ctx.beginPath();
+      ctx.moveTo(w / 2 + Math.cos(a) * r0, h / 2 + Math.sin(a) * r0);
+      ctx.lineTo(w / 2 + Math.cos(a) * (w / 2 - 7), h / 2 + Math.sin(a) * (w / 2 - 7));
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#3a2a1a';
+    ctx.font = 'italic 9px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Stormy', 26, 92);
+    ctx.fillText('Rain', 30, 50);
+    ctx.fillText('Change', 64, 30);
+    ctx.fillText('Fair', 98, 50);
+    ctx.fillText('Dry', 102, 92);
+    ctx.font = '7px Georgia, serif';
+    ctx.fillText('Hobbiton', 64, 80);
+    // the needle, and the brass pin it turns on
+    ctx.strokeStyle = '#1a1a1a';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(w / 2, h / 2 + 10); ctx.lineTo(w / 2 + 2, h / 2 - 44); ctx.stroke();
+    ctx.fillStyle = '#c9a03a';
+    ctx.beginPath(); ctx.arc(w / 2, h / 2, 4, 0, Math.PI * 2); ctx.fill();
+  }, 1);

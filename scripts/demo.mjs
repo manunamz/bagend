@@ -124,7 +124,7 @@ await wait(300);
 
 // 4. the desk and the papers
 begin('desk');
-await hook('teleport', -5.7, -3.0, Math.PI, -0.45);
+await hook('teleport', -5.9, -2.7, Math.PI, -0.5);
 await demo('caption', 'Sit at the desk', 'and read what he left there');
 await wait(1200);
 await page.keyboard.press('KeyE');
@@ -164,7 +164,7 @@ await wait(300);
 
 // 7. the bench
 begin('bench');
-await hook('teleport', 2.4, 2.4, 0, 0);
+await hook('teleport', -3.4, 2.6, 0.8, 0);
 await demo('caption', 'A pipe on the bench', 'E blows a smoke ring');
 await wait(600);
 await hook('sit', 'bench');

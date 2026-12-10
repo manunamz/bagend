@@ -79,7 +79,8 @@ export class Sky {
 
   constructor() {
     const m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false });
-    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), m);
+    // big enough that the Water's mirror camera, under the lake, is still inside it
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), m);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1;
   }

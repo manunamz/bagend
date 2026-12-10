@@ -1,30 +1,54 @@
 import * as THREE from 'three';
 
 // The lie of the land outside Bag End, as one formula the page and the shaders share: the Hill
-// rising steeply behind the door, a flat garden terrace in front, the lane below it, the Party
-// Field falling away to the Water, and gentle hills everywhere else.
+// rising steeply behind the door into a grassy dome under the oak, a flat garden terrace in
+// front, the lane below it, the Party Field falling away to the Water in its basin, the
+// neighbours' holes each in a mound of its own, and gentle hills everywhere else.
 
 const ss = (a: number, b: number, x: number): number => {
   const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
+const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** The neighbours' holes along Bagshot Row: where each face stands, and how big its mound is. */
+export const NEIGHBOURS: { x: number; mound: number }[] = [
+  { x: -38.5, mound: 2.0 }, { x: 11, mound: 2.0 }, { x: -45.5, mound: 2.9 }, { x: 18.5, mound: 2.9 },
+];
+/** The front of every neighbour's hole stands at this z; its mound is cut off just behind it. */
+export const ROW_FACE = 1.1;
+
+/** The Water: an ellipse round this point, with its shore where the bed crosses the water level. */
+export const LAKE = { x: 2, z: 48.5, rx: 26, rz: 13, level: -4.3 };
 
 export const heightAt = (x: number, z: number): number => {
   const hills = 0.6 * (1.1 * Math.sin(x * 0.09 + 1.3) * Math.cos(z * 0.07 + 0.4) + 0.7 * Math.sin(x * 0.21 + z * 0.15 + 2.0) + 0.35 * Math.cos(z * 0.33 - x * 0.11) - 1.96);
   const far = 2.2 * Math.sin(x * 0.035 + 0.5) * Math.sin(z * 0.03 - 1.0);
-  const terrace = ss(-2.0, -0.5, z) * (1 - ss(8.0, 12.0, z)) * (1 - ss(20.0, 25.0, Math.abs(x + 5)));
-  const nearHill = (1 - ss(-9.0, 1.0, z)) * Math.exp(-(((x + 5) / 32) ** 2));
+  const terrace = ss(-2.0, -0.5, z) * (1 - ss(8.0, 12.0, z)) * (1 - ss(22.0, 27.0, Math.abs(x + 14)));
+  const nearHill = (1 - ss(-9.0, 1.0, z)) * Math.exp(-(((x + 14) / 36) ** 2));
   const tame = Math.min(1, terrace + nearHill);
   // the bank: steep right behind the door, and either side of the house it comes forward to the
   // door line, so the hole sits in the Hill and not in front of it
-  const zz = z - 1.1 * ss(13.6, 15.2, Math.abs(x + 6));
-  const s = 2.9 * (1 - ss(-1.5, -0.1, zz)) + 5.1 * (1 - ss(-18.0, -1.5, zz));
-  const theHill = Math.exp(-(((x + 5) / 30) ** 2)) * s * ss(-48, -30, z);
+  const zz = z - 1.1 * ss(16.6, 18.2, Math.abs(x + 14));
+  const s = 2.9 * (1 - ss(-1.5, -0.1, zz)) + 3.6 * (1 - ss(-18.0, -1.5, zz));
+  const theHill = Math.exp(-(((x + 14) / 34) ** 2)) * s * ss(-48, -30, z);
+  // the dome of the Hill under the oak, rising a few steps behind the turf lip
+  const dome = 4.6 * Math.exp(-(((x - 1) / 12) ** 2) - (((z + 9) / 7) ** 2)) * (1 - ss(-4.5, -2.2, z));
+  // the neighbours' mounds, each cut off flat where its front stands
+  let mounds = 0;
+  for (const n of NEIGHBOURS) mounds += n.mound * Math.exp(-(((x - n.x) / 5) ** 2) - (((z + 3.5) / 3.5) ** 2));
+  mounds *= 1 - ss(ROW_FACE - 1.4, ROW_FACE - 0.6, z);
   const field = -3.2 * ss(9.0, 22.0, z);
-  // the lake below the Party Field, and the stream that leaves it to the west, under the mill
-  const lake = -2.4 * Math.exp(-(((x - 2) / 27) ** 2) - (((z - 47) / 14) ** 2));
-  const stream = -1.4 * Math.exp(-(((z - 47) / 2.6) ** 2)) * (1 - ss(-26, -18, x));
-  return (hills + far) * (1 - tame) + theHill + field + Math.min(lake, stream);
+  const base = (hills + far) * (1 - tame) + theHill + dome + mounds + field;
+  // the lake: a bed of its own inside the ellipse, and a dry shore all round it
+  const d = Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz);
+  const bed = -3.3 - 4.0 * Math.max(0, 1 - d * d);
+  const dry = mix(Math.max(base, -3.6), base, ss(1.5, 2.0, d));
+  let h = mix(bed, dry, ss(1.0, 1.5, d));
+  // the stream that leaves it to the west, under the mill
+  const channel = Math.exp(-(((z - 47) / 2.4) ** 2)) * (1 - ss(-24, -20, x));
+  h = mix(h, Math.min(h, -5.4), channel);
+  return h;
 };
 
 /** The same formula for a vertex shader: `float terrainH(vec2 p)`. */
@@ -33,21 +57,30 @@ float terrainH(vec2 p) {
   float x = p.x, z = p.y;
   float hills = 0.6 * (1.1 * sin(x * 0.09 + 1.3) * cos(z * 0.07 + 0.4) + 0.7 * sin(x * 0.21 + z * 0.15 + 2.0) + 0.35 * cos(z * 0.33 - x * 0.11) - 1.96);
   float far = 2.2 * sin(x * 0.035 + 0.5) * sin(z * 0.03 - 1.0);
-  float terrace = smoothstep(-2.0, -0.5, z) * (1.0 - smoothstep(8.0, 12.0, z)) * (1.0 - smoothstep(20.0, 25.0, abs(x + 5.0)));
-  float nearHill = (1.0 - smoothstep(-9.0, 1.0, z)) * exp(-pow((x + 5.0) / 32.0, 2.0));
+  float terrace = smoothstep(-2.0, -0.5, z) * (1.0 - smoothstep(8.0, 12.0, z)) * (1.0 - smoothstep(22.0, 27.0, abs(x + 14.0)));
+  float nearHill = (1.0 - smoothstep(-9.0, 1.0, z)) * exp(-pow((x + 14.0) / 36.0, 2.0));
   float tame = min(1.0, terrace + nearHill);
-  float zz = z - 1.1 * smoothstep(13.6, 15.2, abs(x + 6.0));
-  float s = 2.9 * (1.0 - smoothstep(-1.5, -0.1, zz)) + 5.1 * (1.0 - smoothstep(-18.0, -1.5, zz));
-  float theHill = exp(-pow((x + 5.0) / 30.0, 2.0)) * s * smoothstep(-48.0, -30.0, z);
+  float zz = z - 1.1 * smoothstep(16.6, 18.2, abs(x + 14.0));
+  float s = 2.9 * (1.0 - smoothstep(-1.5, -0.1, zz)) + 3.6 * (1.0 - smoothstep(-18.0, -1.5, zz));
+  float theHill = exp(-pow((x + 14.0) / 34.0, 2.0)) * s * smoothstep(-48.0, -30.0, z);
+  float dome = 4.6 * exp(-pow((x - 1.0) / 12.0, 2.0) - pow((z + 9.0) / 7.0, 2.0)) * (1.0 - smoothstep(-4.5, -2.2, z));
+  float mounds = 0.0;
+${NEIGHBOURS.map((n) => `  mounds += ${n.mound.toFixed(1)} * exp(-pow((x - (${n.x.toFixed(1)})) / 5.0, 2.0) - pow((z + 3.5) / 3.5, 2.0));`).join('\n')}
+  mounds *= 1.0 - smoothstep(${(ROW_FACE - 1.4).toFixed(1)}, ${(ROW_FACE - 0.6).toFixed(1)}, z);
   float field = -3.2 * smoothstep(9.0, 22.0, z);
-  float lake = -2.4 * exp(-pow((x - 2.0) / 27.0, 2.0) - pow((z - 47.0) / 14.0, 2.0));
-  float stream = -1.4 * exp(-pow((z - 47.0) / 2.6, 2.0)) * (1.0 - smoothstep(-26.0, -18.0, x));
-  return (hills + far) * (1.0 - tame) + theHill + field + min(lake, stream);
+  float base = (hills + far) * (1.0 - tame) + theHill + dome + mounds + field;
+  float d = length(vec2((x - ${LAKE.x.toFixed(1)}) / ${LAKE.rx.toFixed(1)}, (z - ${LAKE.z.toFixed(1)}) / ${LAKE.rz.toFixed(1)}));
+  float bed = -3.3 - 4.0 * max(0.0, 1.0 - d * d);
+  float dry = mix(max(base, -3.6), base, smoothstep(1.5, 2.0, d));
+  float h = mix(bed, dry, smoothstep(1.0, 1.5, d));
+  float channel = exp(-pow((z - 47.0) / 2.4, 2.0)) * (1.0 - smoothstep(-24.0, -20.0, x));
+  h = mix(h, min(h, -5.4), channel);
+  return h;
 }
 `;
 
-/** The patch of ground round the house that gets a finer mesh, so the bank reads. */
-const FACE = { x0: -26, x1: 14, z0: -11, z1: 2 };
+/** The patch of ground round the house and the Row that gets a finer mesh, so the banks read. */
+const FACE = { x0: -52, x1: 26, z0: -11, z1: 2.4 };
 const SIZE = 220, SEGS = 180;
 const inFace = (x: number, z: number, m = 0) => x > FACE.x0 + m && x < FACE.x1 - m && z > FACE.z0 + m && z < FACE.z1 - m;
 const dip = (x: number, z: number): number => {
@@ -91,8 +124,8 @@ const displace = (geo: THREE.PlaneGeometry, dip: (x: number, z: number) => numbe
     const n = Math.sin(x * 0.7) * Math.cos(z * 0.6) * 0.5 + 0.5;
     c.setHSL(0.27 - n * 0.03 + Math.min(0, y) * 0.004, 0.5, 0.26 + n * 0.08);
     // the lake bed is sand, and the shore a lighter, drier green
-    if (y < -4.1) c.setHSL(0.1, 0.35, 0.38);
-    else if (y < -3.6) c.setHSL(0.2, 0.4, 0.36);
+    if (y < LAKE.level + 0.12) c.setHSL(0.1, 0.35, 0.38);
+    else if (y < -3.55) c.setHSL(0.18, 0.4, 0.36);
     colors[i * 3] = c.r;
     colors[i * 3 + 1] = c.g;
     colors[i * 3 + 2] = c.b;
@@ -111,10 +144,10 @@ const displace = (geo: THREE.PlaneGeometry, dip: (x: number, z: number) => numbe
  */
 export const makeGround = (): THREE.Mesh => displace(new THREE.PlaneGeometry(SIZE, SIZE, SEGS, SEGS), dip);
 
-/** The ground round the house at a fine grain: the bank behind the door is too steep for the big mesh. */
+/** The ground round the house at a fine grain: the banks behind the doors are too steep for the big mesh. */
 export const makeFacePatch = (): THREE.Mesh => {
   const w = FACE.x1 - FACE.x0, d = FACE.z1 - FACE.z0;
-  const mesh = displace(new THREE.PlaneGeometry(w, d, Math.round(w / 0.15), Math.round(d / 0.15)), () => 0);
+  const mesh = displace(new THREE.PlaneGeometry(w, d, Math.round(w / 0.18), Math.round(d / 0.18)), () => 0);
   mesh.position.set((FACE.x0 + FACE.x1) / 2, 0, (FACE.z0 + FACE.z1) / 2);
   return mesh;
 };

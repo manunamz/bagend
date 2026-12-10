@@ -86,13 +86,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .look em:empty { display: none; }
 
 .toast {
-  position: absolute; left: 50%; top: max(70px, 12%); transform: translateX(-50%); padding: 8px 18px; border-radius: 2px;
+  position: absolute; left: 50%; top: max(70px, 12%);
+  z-index: 7; transform: translateX(-50%); padding: 8px 18px; border-radius: 2px;
   background: rgba(30, 18, 10, 0.72); border: 1px solid rgba(230, 213, 174, 0.5); outline: 1px solid rgba(230, 213, 174, 0.2); outline-offset: 2px; font-style: italic; font-size: 16px; max-width: 80vw; text-align: center;
 }
 .away { position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%); font-size: 15px; background: rgba(30,18,10,0.7); padding: 10px 16px; border-radius: 10px; text-align: center; }
 .keys { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: 13px; opacity: 0.75; white-space: nowrap; }
 .keys b { color: #ffe6b0; }
 body.touching .keys { display: none; }
+body.touching .look em { display: none; }
+body.touching .toast { top: 32%; }
 
 /* touch controls */
 .touch { position: absolute; inset: 0; pointer-events: none; }
@@ -205,6 +208,7 @@ body.touching .keys { display: none; }
 .card .go:hover { filter: brightness(1.15); }
 .card .fine { margin: 0; font-size: 12px; opacity: 0.8; font-style: italic; }
 .card .fine a { color: var(--map-ink); }
+@media (pointer: coarse) { .card .how[data-keyboard] { display: none; } }
 @media (max-width: 480px) {
   .card { padding: 22px 18px 14px; font-size: 14.5px; }
   .card h1 { font-size: 36px; }

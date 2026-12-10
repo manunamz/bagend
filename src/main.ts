@@ -83,6 +83,10 @@ const hud = new Hud();
 const reader = new Reader();
 const audio = new Audio();
 const player = new Player(camera, canvas);
+if (matchMedia('(pointer: coarse)').matches) {
+  player.touch = true;
+  document.body.classList.add('touching');
+}
 const interact = new Interact();
 const fade = document.createElement('div');
 fade.className = 'fade';
@@ -111,6 +115,8 @@ const applyLight = (t: TimeOfDay) => {
 
 const enter = (r: Room) => {
   room = r;
+  bloom.threshold = r === 'den' ? 1.6 : 1.0;
+  bloom.strength = r === 'den' ? 0.18 : 0.25;
   const w = worlds[r];
   player.place(w.spawn.position, w.spawn.yaw);
   player.pace = r === 'den' ? 0.85 : 1.2;
@@ -227,6 +233,7 @@ const closeMenu = () => {
     enter(settings.start);
     hud.show();
     hud.setTouch(player.touch);
+    if (player.touch) document.getElementById('look-act')!.hidden = true;
     audio.chord();
     caption();
     if (settings.start === 'den') say('The parlour is through the round doorway on the left. Mind the chandelier.', 4500);

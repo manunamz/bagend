@@ -134,15 +134,42 @@ export const lantern = (): THREE.Group => {
   return g;
 };
 
-/** A candle with its flame. */
+let haloTex: THREE.Texture | null = null;
+const halo = (): THREE.Sprite => {
+  if (!haloTex) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,200,120,0.55)');
+    g.addColorStop(0.35, 'rgba(255,160,70,0.18)');
+    g.addColorStop(1, 'rgba(255,140,50,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    haloTex = new THREE.CanvasTexture(c);
+  }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  s.scale.set(0.16, 0.16, 1);
+  s.raycast = () => {};
+  return s;
+};
+
+/** A candle with its flame, a wick, drips down the side, and a soft halo about the flame. */
 export const candle = (height = 0.12): THREE.Group => {
   const g = new THREE.Group();
-  g.add(cylMesh(0.016, 0.018, height, mat('#f1e4c2', { roughness: 0.6 }), 0, height / 2, 0, 10));
-  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), new THREE.MeshBasicMaterial({ color: '#ffd27a' }));
+  const wax = mat('#f1e4c2', { roughness: 0.6 });
+  g.add(cylMesh(0.016, 0.018, height, wax, 0, height / 2, 0, 10));
+  g.add(cylMesh(0.019, 0.016, 0.02, wax, 0, height - 0.01, 0, 10));
+  g.add(cylMesh(0.004, 0.006, height * 0.5, wax, 0.015, height * 0.72, 0.004, 5));
+  g.add(cylMesh(0.0015, 0.0015, 0.012, mat('#2a1a10'), 0, height + 0.005, 0, 4));
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), new THREE.MeshBasicMaterial({ color: '#ffd27a' }));
   flame.scale.set(1, 1.8, 1);
-  flame.position.y = height + 0.02;
+  flame.position.y = height + 0.022;
   flame.name = 'flame';
   g.add(flame);
+  const h = halo();
+  h.position.y = height + 0.03;
+  g.add(h);
   return g;
 };
 

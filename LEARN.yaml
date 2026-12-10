@@ -19,8 +19,8 @@ learn:
     kind: prose
     by: person
     date: 2026-12-10
-  - source: i.imgur.com/2cfPU.jpg
-    what: the official Weta floor plan of Bag End, as linked from the Steam item; not yet seen by the agent
+  - source: wetanz.com, Bag End floor plan drawn by Daniel Reeve for The Hobbit (tmp/bag-end.jpeg, not in the repo)
+    what: [the entrance hall at the east end with the door, the front rooms running west along the garden (parlour, kitchen, dining room, study, bedroom), the atrium behind with east and west halls off it, the pantry and storage behind that with the wine and cold cellars beyond, the smoking room and spare room behind the entrance, the guest and back rooms at the west with the back door, the well in the front garden]
     kind: image
     by: person
     date: 2026-12-10

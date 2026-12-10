@@ -48,7 +48,7 @@ test('sitting at the desk opens the papers and the pages turn', async ({ page })
 test('looking at the chair offers a seat', async ({ page }) => {
   await page.click('#go');
   // software rendering is slow: wait for two frames after the move
-  const n = await page.evaluate(() => { window.bagEnd.teleport(-5.7, -2.95, Math.PI, -0.6); return window.bagEnd.frames; });
+  const n = await page.evaluate(() => { window.bagEnd.teleport(-5.9, -2.7, Math.PI, -0.6); return window.bagEnd.frames; });
   await page.waitForFunction((n) => window.bagEnd.frames > n + 1, n, { timeout: 60_000 });
   await expect(page.locator('#look-name')).toHaveText('Bilbo’s chair');
   await expect(page.locator('#look-act')).toContainText('sit down');
