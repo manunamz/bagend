@@ -367,3 +367,87 @@ export const windowView = (sky: string, hill: string, far: string): THREE.Canvas
     ctx.fill();
     ctx.fillRect(w * 0.615, h * 0.55, 3, 20);
   }, 1);
+
+/** Flagstones: big irregular grey slabs with moss in the joints, for the path to the door. */
+export const flagstones = (repeat = 1): THREE.CanvasTexture =>
+  canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#4f5a3a';
+    ctx.fillRect(0, 0, w, h);
+    const cells = 4;
+    for (let r = 0; r < cells; r++) {
+      for (let c = 0; c < cells; c++) {
+        const g = 120 + rnd() * 50;
+        ctx.fillStyle = `rgb(${g + 4},${g},${g - 8})`;
+        const x = (c / cells) * w + 3 + rnd() * 4, y = (r / cells) * h + 3 + rnd() * 4;
+        const cw = w / cells - 8 - rnd() * 6, ch = h / cells - 8 - rnd() * 6;
+        ctx.beginPath();
+        ctx.moveTo(x + rnd() * 6, y);
+        ctx.lineTo(x + cw, y + rnd() * 6);
+        ctx.lineTo(x + cw - rnd() * 6, y + ch);
+        ctx.lineTo(x, y + ch - rnd() * 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    grain(ctx, w, h, 4000, 0.1);
+  }, repeat);
+
+/** Fitted field stone laid in courses, as on the front of Bag End. */
+export const fittedStone = (repeat = 2): THREE.CanvasTexture =>
+  canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#8a8070';
+    ctx.fillRect(0, 0, w, h);
+    const rows = 5;
+    for (let r = 0; r < rows; r++) {
+      let x = r % 2 ? -20 : 0;
+      const y = (r / rows) * h;
+      while (x < w) {
+        const sw = 34 + rnd() * 40, sh = h / rows - 5;
+        const g = 125 + rnd() * 55;
+        ctx.fillStyle = `rgb(${g + 6},${g},${g - 10})`;
+        ctx.beginPath();
+        ctx.moveTo(x + 2, y + 2 + rnd() * 3);
+        ctx.lineTo(x + sw - 2, y + 2);
+        ctx.lineTo(x + sw - 2 - rnd() * 4, y + sh);
+        ctx.lineTo(x + 2 + rnd() * 3, y + sh - rnd() * 3);
+        ctx.closePath();
+        ctx.fill();
+        x += sw;
+      }
+    }
+    grain(ctx, w, h, 4000, 0.1);
+  }, repeat);
+
+/** A normal map of small crossing ripples, for the lake. */
+export const waterNormals = (): THREE.CanvasTexture => {
+  const tex = canvasTexture(256, 256, (ctx, w, h) => {
+    const img = ctx.createImageData(w, h);
+    const height = (x: number, y: number) => {
+      const u = (x / w) * Math.PI * 2, v = (y / h) * Math.PI * 2;
+      return Math.sin(u * 3 + v * 1.5) * 0.5 + Math.sin(u * 1.2 - v * 4) * 0.35 + Math.sin(u * 6 + v * 5.5) * 0.2 + Math.sin(u * 9 - v * 2.2) * 0.12;
+    };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const dx = height(x + 1, y) - height(x - 1, y);
+        const dy = height(x, y + 1) - height(x, y - 1);
+        const n = new THREE.Vector3(-dx * 2.2, -dy * 2.2, 1).normalize();
+        const i = (y * w + x) * 4;
+        img.data[i] = (n.x * 0.5 + 0.5) * 255;
+        img.data[i + 1] = (n.y * 0.5 + 0.5) * 255;
+        img.data[i + 2] = (n.z * 0.5 + 0.5) * 255;
+        img.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }, 1, false);
+  return tex;
+};
+
+/** A chessboard, for the hobbit who plays outside. */
+export const chessboard = (): THREE.CanvasTexture =>
+  canvasTexture(128, 128, (ctx, w, h) => {
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      ctx.fillStyle = (r + c) % 2 ? '#3a2a1a' : '#e3d2a8';
+      ctx.fillRect((c / 8) * w, (r / 8) * h, w / 8, h / 8);
+    }
+  }, 1);

@@ -94,6 +94,9 @@ const say = (t: string, ms?: number) => hud.say(t, ms);
 const den = new Den({ door: () => goThrough('garden'), sit: () => sit('desk'), say });
 const garden = new Garden({ door: () => goThrough('den'), sit: () => sit('bench'), say }, small ? 0.45 : 1);
 const worlds: Record<Room, World> = { den, garden };
+garden.onTreesPlanted = () => { if (room === 'garden') interact.setWorld(garden.scene, garden.interactables); };
+// the trees come from a three-megabyte library, fetched once the page is up
+setTimeout(() => garden.plantTrees().catch((e) => console.warn('no trees', e)), 400);
 
 const applyLight = (t: TimeOfDay) => {
   den.setLight(t);
@@ -318,7 +321,7 @@ frame();
 
 // a hook for the tests and the demo recorder: place the player, change the light, sit, stand
 (window as unknown as { bagEnd: unknown }).bagEnd = {
-  player, enter, sit, stand, applyLight, closeMenu, openMenu, camera, interact,
+  player, enter, sit, stand, applyLight, closeMenu, openMenu, camera, interact, renderer,
   get room() { return room; },
   get frames() { return frames; },
   get seated() { return seatedOn; },

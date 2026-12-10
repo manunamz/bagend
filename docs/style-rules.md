@@ -37,7 +37,7 @@ The look of every asset in Bag End, as a list of terms to build and judge by. Pi
 - **Contact shadows:** a soft dark disc sits under every piece of furniture and every standing prop (`contactShadow` in `build.ts`), on top of the real shadow map.
 - **Haze:** fog in the garden fades to the horizon colour; the far hills go pale.
 - **Bloom:** a gentle bloom pass over the whole frame on desktop (the fire, candles, lanterns and the sun catch it). Off on phones, where the frame rate matters more.
-- **Budget:** props stay under about two thousand triangles. The grass and the ground are the only big meshes.
+- **Budget:** props stay under about two thousand triangles. The grass, the ground and the ez-tree oaks are the big meshes; the trees are the one place real textures (bark, leaf cards) are used, because painted blobs never read as trees at eye height.
 
 ## Not applied, and why
 

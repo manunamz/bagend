@@ -59,7 +59,7 @@ Outside, the door is set in the face of the Hill with a window either side. The 
 - `src/world/textures.ts`: wood, plaster, brick, parchment and the maps, painted on canvases at load.
 - `src/world/palette.ts`: the three lights of the day.
 - `src/world/den/`: the hole: hall, study, pantry, furniture, and the fire.
-- `src/world/garden/`: the garden: the terrain formula the page and the shaders share, instanced grass, the sky dome, the house front, path, fence and beds, the Party Field, the Water, and the fireflies, butterflies and smoke.
+- `src/world/garden/`: the garden: the terrain formula the page and the shaders share, instanced grass, the sky dome, the house front, path, fence and beds, the Party Field, the lake with its mill and bridge, the dry-stone walls and props, the trees (`trees.ts`, grown by ez-tree once it loads), and the fireflies, butterflies and smoke.
 - `scripts/`: the icon renderer, the demo recorder and the screenshot tour used to check the rooms.
 - `docs/style-rules.md`: the look, as a list of terms every prop is built and judged by, and which of them the hole applies: bevelled boxes, contact shadows, a rim light, haze, a gentle bloom on desktop.
 
@@ -69,7 +69,10 @@ Everything here is written from scratch; nothing from these is copied or bundled
 
 - **Look:** Bag End and Hobbiton as built for Peter Jackson's films (2001–2003): the round green door, the panelled, vaulted rooms, the garden on the Hill with the Party Field below. Rebuilt from memory and imagination in primitives; no film material is used.
 - **Text:** the names of the Shire, its people and their things are J.R.R. Tolkien's. The papers on the desk are our own words in Bilbo's voice.
+- **Trees:** [ez-tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck (MIT), which grows the oak over the door, the Party Tree, the pines by the Water and the orchard, with oak bark from [Poly Haven](https://polyhaven.com/a/bark_brown_02) (CC0). It is the one library bundled for its looks, and the one big download: it loads after the page is up.
+- **The lake:** three.js's own `Water` (a planar mirror with ripples), with a normal map painted at load.
 - **Grass and meadow:** [Touch Grass](../touchgrass/), an earlier project here, for instanced grass with soft normals in a square that follows the camera.
+- **The set:** the Hobbiton Movie Set in Matamata, as travellers describe it: the oak built by hand above Bag End, the props outside each hole that say who lives there (cheese, a pumpkin, a chessboard, washing on the line, bee skeps), fences aged with moss, the yellow door at the bottom of Bagshot Row, the mill, the stone bridge and the lake.
 - **Sitting at a desk to read:** the memory-den, where a desk in a cosy room is where your notes open.
 
 ## License

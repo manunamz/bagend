@@ -113,7 +113,7 @@ export class Grass {
   constructor(mask: THREE.Texture, maskMin: THREE.Vector2, maskSize: THREE.Vector2, quality = 1) {
     const layers: GrassLayer[] = [
       { size: 28, across: Math.round(230 * Math.sqrt(quality)), segments: 3, height: 0.26, width: 0.04, inner: 0, outer: 14, fade: 3 },
-      { size: 110, across: Math.round(330 * Math.sqrt(quality)), segments: 1, height: 0.4, width: 0.12, inner: 12, outer: 55, fade: 10 },
+      { size: 110, across: Math.round(330 * Math.sqrt(quality)), segments: 1, height: 0.3, width: 0.1, inner: 12, outer: 55, fade: 10 },
     ];
     for (const layer of layers) {
       const geo = this.blade(layer);

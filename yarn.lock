@@ -5,6 +5,15 @@ __metadata:
   version: 10
   cacheKey: 10c0
 
+"@dgreenheck/ez-tree@npm:^1.1.0":
+  version: 1.1.0
+  resolution: "@dgreenheck/ez-tree@npm:1.1.0"
+  peerDependencies:
+    three: ">=0.167"
+  checksum: 10c0/cb977e3489319a3f3defba5d161b331c2ac62793daf00bad3f85db72107c3a46cb79977c23062a449428bd55fbf8dfcd301b66417b6577f5fa7e70025adfbf11
+  languageName: node
+  linkType: hard
+
 "@dimforge/rapier3d-compat@npm:~0.12.0":
   version: 0.12.0
   resolution: "@dimforge/rapier3d-compat@npm:0.12.0"
@@ -440,6 +449,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "bag-end@workspace:."
   dependencies:
+    "@dgreenheck/ez-tree": "npm:^1.1.0"
     "@playwright/test": "npm:1.65.1"
     "@types/three": "npm:0.187.0"
     three: "npm:0.187.0"

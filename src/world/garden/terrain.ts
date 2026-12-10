@@ -21,8 +21,10 @@ export const heightAt = (x: number, z: number): number => {
   const s = 2.6 * (1 - ss(-1.5, -0.1, zz)) + 5.4 * (1 - ss(-18.0, -1.5, zz));
   const theHill = Math.exp(-((x / 22) ** 2)) * s * ss(-48, -30, z);
   const field = -3.2 * ss(9.0, 22.0, z);
-  const river = -1.4 * Math.exp(-(((z - 40) / 4) ** 2));
-  return (hills + far) * (1 - tame) + theHill + field + river;
+  // the lake below the Party Field, and the stream that leaves it to the west, under the mill
+  const lake = -2.4 * Math.exp(-(((x - 2) / 27) ** 2) - (((z - 47) / 14) ** 2));
+  const stream = -1.4 * Math.exp(-(((z - 47) / 2.6) ** 2)) * (1 - ss(-26, -18, x));
+  return (hills + far) * (1 - tame) + theHill + field + Math.min(lake, stream);
 };
 
 /** The same formula for a vertex shader: `float terrainH(vec2 p)`. */
@@ -38,8 +40,9 @@ float terrainH(vec2 p) {
   float s = 2.6 * (1.0 - smoothstep(-1.5, -0.1, zz)) + 5.4 * (1.0 - smoothstep(-18.0, -1.5, zz));
   float theHill = exp(-pow(x / 22.0, 2.0)) * s * smoothstep(-48.0, -30.0, z);
   float field = -3.2 * smoothstep(9.0, 22.0, z);
-  float river = -1.4 * exp(-pow((z - 40.0) / 4.0, 2.0));
-  return (hills + far) * (1.0 - tame) + theHill + field + river;
+  float lake = -2.4 * exp(-pow((x - 2.0) / 27.0, 2.0) - pow((z - 47.0) / 14.0, 2.0));
+  float stream = -1.4 * exp(-pow((z - 47.0) / 2.6, 2.0)) * (1.0 - smoothstep(-26.0, -18.0, x));
+  return (hills + far) * (1.0 - tame) + theHill + field + min(lake, stream);
 }
 `;
 
@@ -58,7 +61,9 @@ const displace = (geo: THREE.PlaneGeometry, dip: (x: number, z: number) => numbe
     // lush on the terrace and the Hill, a drier gold in the far field, mud in the river bed
     const n = Math.sin(x * 0.7) * Math.cos(z * 0.6) * 0.5 + 0.5;
     c.setHSL(0.27 - n * 0.03 + Math.min(0, y) * 0.004, 0.5, 0.26 + n * 0.08);
-    if (y < -4.2) c.setHSL(0.09, 0.3, 0.3);
+    // the lake bed is sand, and the shore a lighter, drier green
+    if (y < -4.1) c.setHSL(0.1, 0.35, 0.38);
+    else if (y < -3.6) c.setHSL(0.2, 0.4, 0.36);
     colors[i * 3] = c.r;
     colors[i * 3 + 1] = c.g;
     colors[i * 3 + 2] = c.b;
