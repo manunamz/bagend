@@ -70,10 +70,16 @@ const displace = (geo: THREE.PlaneGeometry, dip: (x: number, z: number) => numbe
   return mesh;
 };
 
-/** The ground: a big displaced plane, coloured green by hand, dipped under the fine patch. */
+/**
+ * The ground: a big displaced plane, coloured green by hand. Under the fine patch it dips away,
+ * tapering from nothing at the patch's edge to half a metre inside, so the two surfaces never
+ * share a depth and flicker against each other.
+ */
 export const makeGround = (size = 220, segments = 180): THREE.Mesh =>
-  displace(new THREE.PlaneGeometry(size, size, segments, segments), (x, z) =>
-    x > FACE.x0 + 0.6 && x < FACE.x1 - 0.6 && z > FACE.z0 + 0.6 && z < FACE.z1 - 0.6 ? 0.5 : 0);
+  displace(new THREE.PlaneGeometry(size, size, segments, segments), (x, z) => {
+    const inside = Math.min(x - FACE.x0, FACE.x1 - x, z - FACE.z0, FACE.z1 - z);
+    return 0.6 * ss(0, 2.5, inside);
+  });
 
 /** The ground round the house at a fine grain: the bank behind the door is too steep for the big mesh. */
 export const makeFacePatch = (): THREE.Mesh => {

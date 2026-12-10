@@ -131,8 +131,10 @@ export class Garden implements World {
     this.rings.update(dt);
     // the sun's shadow box follows you about
     const p = PALETTES[this.time];
-    this.sun.position.copy(cam).addScaledVector(p.sunDir, 50);
-    this.sun.target.position.copy(cam);
+    const texel = 48 / 2048;
+    const snapped = new THREE.Vector3(Math.round(cam.x / texel) * texel, Math.round(cam.y / texel) * texel, Math.round(cam.z / texel) * texel);
+    this.sun.position.copy(snapped).addScaledVector(p.sunDir, 50);
+    this.sun.target.position.copy(snapped);
     this.sun.target.updateMatrixWorld();
   }
 
