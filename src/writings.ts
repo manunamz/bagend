@@ -169,6 +169,6 @@ export const PAPERS: Paper[] = [
 <p>On the 10th of December, 2001, <i>The Fellowship of the Ring</i> had its first showing, in London, and for a great many people a round green door opened with it. This hole was built twenty-five years on to the day, for the pleasure of going back in.</p>
 <p>Nothing here is taken from the films or the books. The rooms, the garden, the furniture and the music are drawn and written from scratch; Bilbo's papers are our own words in his voice, with only the names of the Shire and its people borrowed, in love and in homage. The look leans on the films' Hobbiton: the warm wood and round doors, the low beams, the golden light over the Party Field.</p>
 <p>The meadow outside follows an earlier project, Touch Grass, and the idea of a desk you sit at to read follows the memory-den.</p>
-<p class="colophon">Built with three.js. Made by manunamz, December 2026. The source is on <a href="https://github.com/manunamz/bag-end" target="_blank" rel="noopener">GitHub</a>. Tolkien's works belong to the Tolkien Estate; the films to New Line Cinema and Warner Bros. This is a fan's tribute, free, and for nothing but the joy of it.</p>`,
+<p class="colophon">Built with three.js. Made by manunamz, December 2026. The source is on <a href="https://github.com/manunamz/bagend" target="_blank" rel="noopener">GitHub</a>. Tolkien's works belong to the Tolkien Estate; the films to New Line Cinema and Warner Bros. This is a fan's tribute, free, and for nothing but the joy of it.</p>`,
   },
 ];
