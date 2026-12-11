@@ -104,12 +104,23 @@ body.touching .toast { top: 32%; }
   background: rgba(30, 18, 10, 0.35); border: 1px solid rgba(255, 235, 200, 0.3); pointer-events: auto; touch-action: none;
 }
 .knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: rgba(255, 235, 200, 0.6); box-shadow: 0 2px 6px rgba(0,0,0,0.4); }
+.stick.right { left: auto; right: max(22px, env(safe-area-inset-right)); }
+.stick.right.held { right: auto; }
 .act {
-  position: absolute; right: max(26px, env(safe-area-inset-right)); bottom: max(40px, env(safe-area-inset-bottom)); width: 78px; height: 78px; border-radius: 50%;
+  position: absolute; right: max(42px, env(safe-area-inset-right)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 136px); width: 78px; height: 78px; border-radius: 50%;
   background: rgba(63, 107, 42, 0.75); border: 2px solid rgba(255, 235, 200, 0.45); color: #f4e8cf; font-family: var(--caps); font-size: 18px;
   pointer-events: auto; touch-action: none; box-shadow: 0 3px 10px rgba(0,0,0,0.4);
 }
 .act:active { transform: scale(0.95); }
+/* held, the stick sits where the thumb landed; pushed to the rim, it glows for a hurry */
+.stick.held { bottom: auto; transform: translate(-50%, -50%); background: rgba(30, 18, 10, 0.45); }
+.stick.hurry { border-color: rgba(255, 214, 140, 0.85); box-shadow: 0 0 14px rgba(255, 200, 110, 0.45); }
+.stick.hurry .knob { background: rgba(255, 220, 150, 0.85); }
+.get-up {
+  position: absolute; right: max(26px, env(safe-area-inset-right)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 226px);
+  padding: 8px 16px; border-radius: 999px; background: rgba(30, 18, 10, 0.6); border: 1px solid rgba(255, 235, 200, 0.4);
+  color: #f4e8cf; font-family: var(--caps); font-size: 16px; pointer-events: auto; touch-action: none;
+}
 .act[disabled] { opacity: 0.35; }
 
 /* the reader: Bilbo's papers */
@@ -209,6 +220,7 @@ body.touching .toast { top: 32%; }
 .card .fine { margin: 0; font-size: 12px; opacity: 0.8; font-style: italic; }
 .card .fine a { color: var(--map-ink); }
 @media (pointer: coarse) { .card .how[data-keyboard] { display: none; } }
+@media not (pointer: coarse) { .card .how[data-touch] { display: none; } }
 @media (max-width: 480px) {
   .card { padding: 22px 18px 14px; font-size: 14.5px; }
   .card h1 { font-size: 36px; }

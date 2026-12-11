@@ -2,14 +2,18 @@ import * as THREE from 'three';
 
 import { Collider, Seat, resolve } from './world/types';
 
-// A hobbit's-eye view. On a desktop the mouse is locked and WASD walks; on a phone a thumb on the
-// left stick walks and a drag anywhere else looks round. Sitting hands the camera to a seat and
+// A hobbit's-eye view. On a desktop the mouse is locked and WASD walks; on a phone there are two
+// sticks that set down wherever a thumb lands: the left walks (pushed to the rim, it hurries), the
+// right turns the head, and a quick tap on the right uses what is in the middle of the view. Sitting hands the camera to a seat and
 // glides it there; standing glides it back.
 
 const EYE = 1.12;
 const RADIUS = 0.32;
 const WALK = 2.1;
 const HURRY = 3.6;
+/** the right stick at full push, in radians a second */
+const LOOK_YAW = 2.4;
+const LOOK_PITCH = 1.5;
 
 export type Move = { floorAt(x: number, z: number): number; clamp(p: THREE.Vector3): void; colliders: Collider[] };
 
@@ -23,11 +27,14 @@ export class Player {
   /** the page handles these */
   readonly keys = new Set<string>();
   stick = new THREE.Vector2();
+  /** the right stick: how fast the head turns, -1..1 each way */
+  lookStick = new THREE.Vector2();
   /** speed scale for the room: hobbit-holes are for strolling */
   pace = 1;
   private bob = 0;
+  /** frames drawn, so a tap can be told from a hold when the frames are slow */
+  private ticks = 0;
   private velocity = new THREE.Vector3();
-  private lookDrag: { id: number; x: number; y: number } | null = null;
   private from = { pos: new THREE.Vector3(), yaw: 0, pitch: 0 };
   private glide = 1;
   private seatEye = new THREE.Vector3();
@@ -83,6 +90,7 @@ export class Player {
   }
 
   update(dt: number, move: Move): void {
+    this.ticks++;
     const eyeNow = this.camera.position;
     if (this.seated) {
       this.glide = Math.min(1, this.glide + dt * 1.6);
@@ -109,6 +117,13 @@ export class Player {
       return;
     }
 
+    // the right stick turns the head; squared, so a small push is a small turn
+    if (this.lookStick.lengthSq() > 0) {
+      const k = this.lookStick.length();
+      this.yaw -= this.lookStick.x * k * LOOK_YAW * dt;
+      this.pitch = THREE.MathUtils.clamp(this.pitch + this.lookStick.y * k * LOOK_PITCH * dt, -1.35, 1.35);
+    }
+
     // walking
     const input = new THREE.Vector2(this.stick.x, this.stick.y);
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) input.y += 1;
@@ -116,7 +131,7 @@ export class Player {
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) input.x -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) input.x += 1;
     if (input.lengthSq() > 1) input.normalize();
-    const hurry = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const hurry = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.stickHurry;
     this.hurrying = hurry && input.lengthSq() > 0;
     const speed = (hurry ? HURRY : WALK) * this.pace;
     const fwd = this.forward();
@@ -176,56 +191,100 @@ export class Player {
   touch = false;
   /** holding shift and moving */
   hurrying = false;
+  /** the stick pushed hard against its rim */
+  stickHurry = false;
+  /** a short tap on the view, not a look */
+  onTap: (() => void) | null = null;
 
   private bindTouch(): void {
-    const stick = document.getElementById('stick')!;
-    const knob = document.getElementById('knob')!;
-    let stickId: number | null = null;
-    const centre = new THREE.Vector2();
     const R = 60;
-    stick.addEventListener('pointerdown', (e) => {
-      if (stickId !== null) return;
-      stickId = e.pointerId;
-      stick.setPointerCapture(e.pointerId);
-      const r = stick.getBoundingClientRect();
-      centre.set(r.left + r.width / 2, r.top + r.height / 2);
-      e.preventDefault();
+    // a stick follows the thumb: it sets down wherever the thumb lands, and slides along behind
+    // it if the thumb runs past the rim, so you never lose it off the edge
+    const makeStick = (el: HTMLElement, onMove: (v: THREE.Vector2, rim: boolean) => void) => {
+      const knob = el.querySelector<HTMLElement>('.knob')!;
+      const centre = new THREE.Vector2();
+      const s = {
+        id: null as number | null,
+        start(e: PointerEvent, capture: Element) {
+          s.id = e.pointerId;
+          capture.setPointerCapture(e.pointerId);
+          centre.set(e.clientX, e.clientY);
+          el.classList.add('held');
+          el.style.left = `${e.clientX}px`;
+          el.style.top = `${e.clientY}px`;
+          s.move(e);
+        },
+        move(e: PointerEvent) {
+          if (e.pointerId !== s.id) return false;
+          const d = new THREE.Vector2(e.clientX - centre.x, e.clientY - centre.y);
+          if (d.length() > R * 1.35) {
+            centre.addScaledVector(d.clone().normalize(), d.length() - R * 1.35);
+            el.style.left = `${centre.x}px`;
+            el.style.top = `${centre.y}px`;
+            d.setLength(R * 1.35);
+          }
+          const rim = d.length() > R * 1.15;
+          if (d.length() > R) d.setLength(R);
+          knob.style.transform = `translate(${d.x}px, ${d.y}px)`;
+          onMove(new THREE.Vector2(d.x / R, -d.y / R), rim);
+          return true;
+        },
+        end(e: PointerEvent) {
+          if (e.pointerId !== s.id) return false;
+          s.id = null;
+          knob.style.transform = '';
+          el.classList.remove('held', 'hurry');
+          el.style.left = el.style.top = '';
+          onMove(new THREE.Vector2(), false);
+          return true;
+        },
+      };
+      el.addEventListener('pointerdown', (e) => {
+        if (s.id !== null) return;
+        e.preventDefault();
+        s.start(e, el);
+      });
+      el.addEventListener('pointermove', (e) => s.move(e));
+      el.addEventListener('pointerup', (e) => s.end(e));
+      el.addEventListener('pointercancel', (e) => s.end(e));
+      return s;
+    };
+    const walkEl = document.getElementById('stick')!;
+    const walk = makeStick(walkEl, (v, rim) => {
+      this.stick.copy(v);
+      this.stickHurry = rim;
+      walkEl.classList.toggle('hurry', rim);
     });
-    const moveStick = (e: PointerEvent) => {
-      if (e.pointerId !== stickId) return;
-      const d = new THREE.Vector2(e.clientX - centre.x, e.clientY - centre.y);
-      if (d.length() > R) d.setLength(R);
-      knob.style.transform = `translate(${d.x}px, ${d.y}px)`;
-      this.stick.set(d.x / R, -d.y / R);
-    };
-    const endStick = (e: PointerEvent) => {
-      if (e.pointerId !== stickId) return;
-      stickId = null;
-      knob.style.transform = '';
-      this.stick.set(0, 0);
-    };
-    stick.addEventListener('pointermove', moveStick);
-    stick.addEventListener('pointerup', endStick);
-    stick.addEventListener('pointercancel', endStick);
+    const look = makeStick(document.getElementById('look-stick')!, (v) => this.lookStick.copy(v));
 
+    // a touch on the right that barely moves and lifts quickly is a tap, not a turn
+    let tap: { id: number; x: number; y: number; t: number; tick: number } | null = null;
     this.canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch') return;
       this.touch = true;
       document.body.classList.add('touching');
-      if (this.lookDrag) return;
-      this.lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      this.canvas.setPointerCapture(e.pointerId);
+      const left = e.clientX < innerWidth * 0.4;
+      if (left && !this.seated && walk.id === null) walk.start(e, this.canvas);
+      else if (!left && look.id === null) {
+        tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, tick: this.ticks };
+        if (!this.seated) look.start(e, this.canvas);
+      }
     });
     this.canvas.addEventListener('pointermove', (e) => {
-      if (!this.lookDrag || e.pointerId !== this.lookDrag.id) return;
-      this.look(e.clientX - this.lookDrag.x, e.clientY - this.lookDrag.y, 0.0045);
-      this.lookDrag.x = e.clientX;
-      this.lookDrag.y = e.clientY;
+      if (walk.move(e)) return;
+      if (tap && tap.id === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) tap = null;
+      look.move(e);
     });
-    const endLook = (e: PointerEvent) => {
-      if (this.lookDrag && e.pointerId === this.lookDrag.id) this.lookDrag = null;
+    const end = (e: PointerEvent) => {
+      if (walk.end(e)) return;
+      look.end(e);
+      if (tap && tap.id === e.pointerId) {
+        // quick by the clock, or up again within two frames when a slow phone holds the frames
+        if (e.type === 'pointerup' && (e.timeStamp - tap.t < 280 || this.ticks - tap.tick <= 2)) this.onTap?.();
+        tap = null;
+      }
     };
-    this.canvas.addEventListener('pointerup', endLook);
-    this.canvas.addEventListener('pointercancel', endLook);
+    this.canvas.addEventListener('pointerup', end);
+    this.canvas.addEventListener('pointercancel', end);
   }
 }

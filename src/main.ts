@@ -220,9 +220,10 @@ const sit = (where: 'desk' | 'bench') => {
     setTimeout(() => { if (seatedOn === 'desk') { reader.show(); audio.page(); } }, 700);
   } else {
     player.sit(garden.benchSeat);
-    say(player.touch ? 'Tap "puff" for a smoke ring. Tap the menu button to stand up.' : 'E blows a smoke ring. Esc stands you up.', 5000);
+    say(player.touch ? 'Tap for a smoke ring. "Stand" gets you up.' : 'E blows a smoke ring. Esc stands you up.', 5000);
     document.getElementById('act')!.textContent = 'puff';
     (document.getElementById('act') as HTMLButtonElement).disabled = false;
+    document.getElementById('get-up')!.hidden = false;
   }
 };
 
@@ -230,6 +231,7 @@ const stand = () => {
   if (!seatedOn) return;
   seatedOn = null;
   reader.hide();
+  document.getElementById('get-up')!.hidden = true;
   player.stand();
   if (!player.touch) player.lock();
 };
@@ -368,6 +370,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button === 0) use();
 });
 document.getElementById('act')!.addEventListener('pointerdown', (e) => { e.preventDefault(); use(); });
+document.getElementById('get-up')!.addEventListener('pointerdown', (e) => { e.preventDefault(); stand(); });
+player.onTap = use;
 player.onLock = (locked) => hud.setAway(playing && !menuOpen && !locked && !player.touch && !seatedOn);
 addEventListener('pointerdown', () => audio.start(), { once: true });
 addEventListener('keydown', () => audio.start(), { once: true });

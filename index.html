@@ -40,8 +40,10 @@
   <div class="away" id="away" hidden><b>Mouse let go.</b> <b>Click</b> to step back in · <b>Tab</b> for the menu</div>
   <div class="keys" id="keys"><b>WASD</b> walk · <b>mouse</b> look · <b>E</b> or <b>click</b> use · <b>Tab</b> menu</div>
   <div class="touch" id="touch" hidden>
-    <div class="stick" id="stick"><div class="knob" id="knob"></div></div>
+    <div class="stick" id="stick"><div class="knob"></div></div>
+    <div class="stick right" id="look-stick"><div class="knob"></div></div>
     <button type="button" class="act" id="act" aria-label="Use">use</button>
+    <button type="button" class="get-up" id="get-up" hidden>stand</button>
   </div>
 </div>
 
@@ -70,6 +72,12 @@
       <li>Sit at the <b>desk</b> to read Bilbo's papers; <b>←</b> <b>→</b> turn the pages and <b>Esc</b> stands you up</li>
       <li>The round <b>green door</b> leads out to the garden and back</li>
       <li><b>M</b> mutes. <b>Tab</b> opens this menu</li>
+    </ul>
+    <ul class="how" id="how-touch" data-touch>
+      <li>A thumb on the <b>left</b> of the screen walks; push it to the rim to hurry</li>
+      <li>A thumb on the <b>right</b> turns your head, and a quick <b>tap</b> there (or the green button) uses what is in the middle of the view</li>
+      <li>Sit at the <b>desk</b> to read Bilbo's papers; swipe to turn the pages</li>
+      <li>The round <b>green door</b> leads out to the garden and back. <b>☰</b> opens this menu</li>
     </ul>
     <div class="row" role="group" aria-label="Where to start">
       <span class="label">Start</span>
