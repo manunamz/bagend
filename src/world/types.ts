@@ -42,6 +42,8 @@ export interface World {
   readonly doorView?: THREE.Mesh;
   /** what to hide when this world is drawn through the other world's door: its own door, and whatever stands behind it */
   readonly seenThroughHide?: THREE.Object3D[];
+  /** called before and after this world is drawn through the other's door or windows, to swap out what is too dear to draw twice */
+  seenThrough?(on: boolean): void;
 }
 
 export const box = (cx: number, cz: number, w: number, d: number): Collider =>

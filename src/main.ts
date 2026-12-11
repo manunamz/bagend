@@ -41,6 +41,11 @@ if (!document.createElement('canvas').getContext('webgl2')) {
 }
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !small, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 2 : 1.5));
+// a software renderer (a virtual machine, the test browser) gets the phone's lighter scene
+const gl = renderer.getContext();
+const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+const gpu = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+const lite = small || /swiftshader|llvmpipe|software/i.test(gpu);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -49,7 +54,7 @@ const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 400);
 const titleCamera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
 
 // a gentle bloom on desktop: the fire, the candles, the lanterns and the sun catch it
-const composer = small ? null : new EffectComposer(renderer);
+const composer = lite ? null : new EffectComposer(renderer);
 const renderPass = new RenderPass(new THREE.Scene(), camera);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.25, 0.4, 1.0);
 if (composer) {
@@ -86,14 +91,32 @@ const portalMat = new THREE.ShaderMaterial({
   ].join('\n'),
   side: THREE.DoubleSide,
 });
+let frames = 0;
+/** the other world is drawn at half size; the door and the windows are small on the screen */
+const portalScale = 0.5;
 let portalOn = false;
+// on desktop the windows are live too: the same drawing of the garden serves every pane at once
+const liveWindows = !lite;
+const fwd = new THREE.Vector3();
+/** whether a window could be in view: in a front room, facing the garden side */
+const windowsInView = () => {
+  if (!liveWindows || room !== 'den' || camera.position.z < -5.2) return false;
+  camera.getWorldDirection(fwd);
+  return fwd.z > -0.45;
+};
 const drawPortal = (other: World, dt: number) => {
   const hide = other.seenThroughHide ?? [];
   hide.forEach((o) => { o.visible = false; });
+  other.seenThrough?.(true);
   other.update(dt, time, camera);
+  // the other world's shadows are refreshed every third frame; the view through a window can take it
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = frames % 3 === 0;
   renderer.setRenderTarget(portalTarget);
   renderer.render(other.scene, camera);
   renderer.setRenderTarget(null);
+  renderer.shadowMap.autoUpdate = true;
+  other.seenThrough?.(false);
   hide.forEach((o) => { o.visible = true; });
 };
 
@@ -102,7 +125,7 @@ const resize = () => {
   composer?.setSize(innerWidth, innerHeight);
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
   (portalMat.uniforms.res.value as THREE.Vector2).copy(size);
-  portalTarget.setSize(Math.round(size.x * (small ? 0.5 : 0.6)), Math.round(size.y * (small ? 0.5 : 0.6)));
+  portalTarget.setSize(Math.round(size.x * portalScale), Math.round(size.y * portalScale));
   camera.aspect = titleCamera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   titleCamera.updateProjectionMatrix();
@@ -133,9 +156,10 @@ let busy = false;
 
 const say = (t: string, ms?: number) => hud.say(t, ms);
 const den = new Den({ door: () => goThrough('garden'), sit: () => sit('desk'), say });
-const garden = new Garden({ door: () => goThrough('den'), sit: () => sit('bench'), say }, small ? 0.45 : 1);
+const garden = new Garden({ door: () => goThrough('den'), sit: () => sit('bench'), say }, lite ? 0.45 : 1);
 const worlds: Record<Room, World> = { den, garden };
 for (const w of Object.values(worlds)) if (w.doorView) w.doorView.material = portalMat;
+if (liveWindows) den.windowViews.forEach((v) => { v.material = portalMat; });
 garden.onFirework = () => audio.boom();
 garden.onTreesPlanted = () => { if (room === 'garden') interact.setWorld(garden.scene, garden.interactables); };
 // the trees come from a three-megabyte library, fetched once the page is up
@@ -357,7 +381,6 @@ hud.setLook(null);
 
 const timer = new THREE.Timer();
 let time = 0;
-let frames = 0;
 let frozen = false;
 const frame = () => {
   requestAnimationFrame(frame);
@@ -386,7 +409,7 @@ const frame = () => {
   world.update(dt, time, camera);
   if (room === 'garden') garden.updateExtra(dt, time);
   if (!seatedOn && !menuOpen) hud.setLook(interact.update(camera));
-  if (portalOn) drawPortal(worlds[room === 'den' ? 'garden' : 'den'], dt);
+  if (portalOn || windowsInView()) drawPortal(worlds[room === 'den' ? 'garden' : 'den'], dt);
   draw(world.scene, camera);
 };
 frame();

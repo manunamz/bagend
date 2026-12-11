@@ -100,38 +100,57 @@ export const flagstones = (flags: Flag[], material: THREE.Material, groundAt: (x
 };
 
 /**
- * A dry-stone wall: flat stones laid in courses, each course offset from the last, a row of
- * coping stones set on edge along the top, and no two stones quite the same grey. Runs from a
- * to b, one instanced mesh.
+ * A dry-stone wall: flat stones laid in courses, no two the same length or quite the same grey,
+ * two stones deep over a dark hearting so the joints show shade and never sky, a row of coping
+ * stones set on edge along the top, and moss creeping over the top course. Runs from a to b,
+ * one instanced mesh.
  */
 export const dryStoneWall = (a: THREE.Vector3, b: THREE.Vector3, height: number, material: THREE.Material, groundAt: (x: number, z: number) => number, seed = 3): THREE.InstancedMesh => {
   const rnd = seeded(seed);
   const len = a.distanceTo(b);
   const dir = b.clone().sub(a).normalize();
   const side = new THREE.Vector3(-dir.z, 0, dir.x);
-  const yaw = Math.atan2(dir.x, dir.z);
-  const courseH = 0.17;
-  const courses = Math.max(2, Math.round(height / courseH));
-  const items: { t: number; y: number; w: number; h: number; d: number; tilt: number; lean: number; out: number; up: boolean }[] = [];
-  for (let c = 0; c < courses; c++) {
-    let t = (c % 2) * 0.18 + rnd() * 0.08;
-    while (t < len) {
-      const w = 0.3 + rnd() * 0.28;
-      if (t + w > len + 0.1) break;
-      // the wall is two stones deep: a stone on the lane side, and one on the garden side
-      items.push({ t: t + w / 2, y: c * courseH + courseH / 2, w, h: courseH * (0.8 + rnd() * 0.35), d: 0.22 + rnd() * 0.08, tilt: (rnd() - 0.5) * 0.1, lean: (rnd() - 0.5) * 0.08, out: 0.11 + rnd() * 0.04, up: false });
-      items.push({ t: t + w / 2 + 0.1, y: c * courseH + courseH / 2, w: w * (0.8 + rnd() * 0.3), h: courseH * (0.8 + rnd() * 0.35), d: 0.22 + rnd() * 0.08, tilt: (rnd() - 0.5) * 0.1, lean: (rnd() - 0.5) * 0.08, out: -0.11 - rnd() * 0.04, up: false });
-      t += w + 0.025;
+  // the turn that lays a stone's length along the wall
+  const yaw = Math.atan2(-dir.z, dir.x);
+  const courseH = 0.125;
+  const courses = Math.max(3, Math.round(height / courseH));
+  const top = courses * courseH;
+  type Stone = { t: number; y: number; w: number; h: number; d: number; tilt: number; lean: number; out: number; up: boolean; moss: number; dark: boolean };
+  const items: Stone[] = [];
+  // the hearting: the rubble core, in short dark lengths that each take the ground under them
+  for (let t = 0; t < len; t += 1.0) {
+    const w = Math.min(1.0, len - t);
+    items.push({ t: t + w / 2, y: top / 2, w, h: top - 0.02, d: 0.2, tilt: 0, lean: 0, out: 0, up: false, moss: 0, dark: true });
+  }
+  // each face is coursed on its own, the joints of one course falling over the middles of the
+  // last; stones run two to one in length and a third as tall as they are long
+  [1, -1].forEach((face) => {
+    for (let c = 0; c < courses; c++) {
+      let t = rnd() * 0.3;
+      let w = 0;
+      while (t < len) {
+        w = 0.22 + rnd() * 0.26;
+        if (t + w > len) {
+          w = len - t;
+          if (w < 0.1) break;
+        }
+        const moss = c === courses - 1 ? 0.3 + rnd() * 0.5 : c === courses - 2 ? rnd() * 0.25 : 0;
+        items.push({ t: t + w / 2, y: c * courseH + courseH / 2, w, h: courseH * (0.9 + rnd() * 0.1), d: 0.2 + rnd() * 0.07, tilt: (rnd() - 0.5) * 0.05, lean: (rnd() - 0.5) * 0.06, out: face * (0.115 + rnd() * 0.03), up: false, moss, dark: false });
+        t += w + 0.012;
+      }
     }
-  }
+  });
   // coping: thin stones on edge along the top, leaning a little the same way
-  const copeW = 0.09;
-  for (let t = 0.05; t < len - 0.1; t += copeW + 0.03 + rnd() * 0.02) {
-    items.push({ t: t + copeW / 2, y: courses * courseH + 0.12, w: copeW, h: 0.26 + rnd() * 0.06, d: 0.34 + rnd() * 0.06, tilt: 0.18 + (rnd() - 0.5) * 0.15, lean: (rnd() - 0.5) * 0.1, out: 0, up: true });
+  for (let t = 0.04; t < len - 0.1; ) {
+    const w = 0.08 + rnd() * 0.03;
+    const h = 0.24 + rnd() * 0.06;
+    items.push({ t: t + w / 2, y: top + h / 2 - 0.02, w, h, d: 0.3 + rnd() * 0.06, tilt: 0.18 + (rnd() - 0.5) * 0.14, lean: (rnd() - 0.5) * 0.1, out: 0, up: true, moss: 0.2 + rnd() * 0.4, dark: false });
+    t += w + 0.018 + rnd() * 0.012;
   }
-  const geo = new RoundedBoxGeometry(1, 1, 1, 3, 0.2);
+  const geo = new RoundedBoxGeometry(1, 1, 1, 2, 0.1);
   const inst = new THREE.InstancedMesh(geo, material, items.length);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+  const mossC = new THREE.Color().setHSL(0.21, 0.42, 0.36);
   // the ground under the wall runs on a curve; each stone takes the height under its own spot
   const baseAt = (t: number) => groundAt(a.x + dir.x * t, a.z + dir.z * t) - 0.06;
   items.forEach((s, i) => {
@@ -141,9 +160,15 @@ export const dryStoneWall = (a: THREE.Vector3, b: THREE.Vector3, height: number,
     sc.set(s.w, s.h, s.d);
     m.compose(pos, q, sc);
     inst.setMatrixAt(i, m);
-    // warm greys, the odd stone browner or greener with lichen
-    const lichen = rnd() < 0.18;
-    col.setHSL(lichen ? 0.16 : 0.08, lichen ? 0.22 : 0.06 + rnd() * 0.08, 0.58 + rnd() * 0.24);
+    if (s.dark) {
+      col.setHSL(0.08, 0.1, 0.1);
+    } else {
+      // warm greys from pale to dark, a browner stone here and there, lichen on a few, and moss
+      // on the course under the coping
+      const lichen = rnd() < 0.14;
+      col.setHSL(lichen ? 0.19 : 0.06 + rnd() * 0.05, lichen ? 0.2 : 0.06 + rnd() * 0.1, 0.4 + rnd() * 0.34);
+      col.lerp(mossC, s.moss * 0.7);
+    }
     inst.setColorAt(i, col);
   });
   inst.castShadow = true;

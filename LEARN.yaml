@@ -93,3 +93,9 @@ learn:
     kind: code
     by: person
     date: 2026-12-10
+  # the view through the door
+  - source: threejs.org/examples/webgl_portal.html
+    what: the other world drawn from the player's own camera into a render target and shown on the doorway, so the two share one frame and the parallax is right
+    kind: code
+    by: agent
+    date: 2026-12-10

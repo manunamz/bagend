@@ -145,9 +145,13 @@ export class Grass {
   };
 
   constructor(mask: THREE.Texture, maskMin: THREE.Vector2, maskSize: THREE.Vector2, quality = 1) {
+    // three squares about the camera: a thick sward underfoot, a coarser one out to where the
+    // blades stop reading one by one, and a sparse wide-bladed one that only colours the distance.
+    // Each thins out only past where the gaps between its blades would show from eye height.
     const layers: GrassLayer[] = [
-      { size: 28, across: Math.round(230 * Math.sqrt(quality)), segments: 3, height: 0.26, width: 0.04, inner: 0, outer: 14, fade: 3 },
-      { size: 110, across: Math.round(330 * Math.sqrt(quality)), segments: 1, height: 0.3, width: 0.1, inner: 12, outer: 55, fade: 10 },
+      { size: 22, across: Math.round(330 * Math.sqrt(quality)), segments: 3, height: 0.26, width: 0.05, inner: 0, outer: 10, fade: 2.5 },
+      { size: 56, across: Math.round(300 * Math.sqrt(quality)), segments: 2, height: 0.3, width: 0.11, inner: 8.5, outer: 27, fade: 5 },
+      { size: 120, across: Math.round(260 * Math.sqrt(quality)), segments: 1, height: 0.32, width: 0.18, inner: 24, outer: 60, fade: 10 },
     ];
     for (const layer of layers) {
       const geo = this.blade(layer);

@@ -66,6 +66,8 @@ test('the door leads to the garden, and the bench blows smoke rings', async ({ p
 });
 
 test('settings are kept between visits', async ({ page }) => {
+  // two page loads of the whole hole and garden under software rendering
+  test.setTimeout(360_000);
   await page.click('[data-light="night"]');
   await page.click('[data-start="garden"]');
   await page.reload();

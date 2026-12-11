@@ -27,6 +27,15 @@ export const M = {
   brickIndoor: (repeat = 2) => make('brickIndoor' + repeat, () => relief(brickIndoor(repeat), 2.5, false, 0.95, {}, 0.8)),
   /** the smooth cream plaster of the inside walls and vaults */
   limePlaster: (tint = '#e9dcc2') => make('limePlaster' + tint, () => relief(limePlaster(tint), 0.8, false, 1, { side: THREE.DoubleSide }, 0.35)),
+  /** the cellars' plaster: greyer and cooler than the rooms', rough as a limewash over stone, with the grit of the stone showing through */
+  cellarPlaster: (tint = '#d2cbb8') => make('cellarPlaster' + tint, () => {
+    const m = relief(limePlaster(tint), 0.8, false, 1, { side: THREE.DoubleSide }, 0.35);
+    const grit = normalFrom(stoneGrit(), 1.6, false);
+    grit.repeat.set(3, 3);
+    m.normalMap = grit;
+    m.normalScale.set(0.7, 0.7);
+    return m;
+  }),
   stone: (repeat = 2) => make('stone' + repeat, () => relief(stone(repeat), 3, false, 1, {}, 1.0)),
   /** the face of a wall stone: a grit, tinted per stone by the wall builder */
   wallStone: () => make('wallStone', () => relief(stoneGrit(), 1.2, false, 1, {}, 0.5)),

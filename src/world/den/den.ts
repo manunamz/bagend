@@ -6,7 +6,7 @@ import {
 } from '../build';
 import { PALETTES } from '../palette';
 import { M, repeated } from '../materials';
-import { mountainMap, parchment, parlourRug, rug, runnerRug, shireMap, signboard, windowView } from '../textures';
+import { braidedRug, contractSheet, mountainMap, parchment, parlourRug, runnerRug, shireMap, signboard, windowView } from '../textures';
 import { Collider, Interactable, Seat, TimeOfDay, World, box, post } from '../types';
 import {
   barometer, bottle, carvedPost, clothJar, copperPan, crock, curtain, curtainRod, framedPicture, herbBunch, hood, onionString, ovalPortrait,
@@ -17,7 +17,10 @@ import {
   armchair, bookStackDetailed, bookcase, chairWithHeart, coatPegs, dresser, fireplace, hallTable, ironChandelier, longTable, plate, redBook,
   roundWindow, turned, turnedLeg, writingDesk,
 } from './furniture';
-import { bed, jug } from './furniture2';
+import {
+  basket, bed, cask, cheeseWheel, decanter, footstool, hamJoint, jug, kettle, loaf, longcaseClock, pie, pipeStand, plateStack, sausageString,
+  sideboard, teaTray,
+} from './furniture2';
 
 // Inside Bag End, laid out as the book has it: a tunnel that goes into the side of the Hill, with
 // round doors off it on either hand. The best rooms are on the left-hand side going in, for those
@@ -197,8 +200,8 @@ type ShutDoor = { x: number; z: number; ry: number; r: number; color: string; na
 /** The doors to the rooms the films did not show, shut, where the plan has them. */
 const SHUT_DOORS: ShutDoor[] = [
   { x: 0.9, z: -8.0, ry: -Math.PI / 2, r: 0.66, color: '#7a5a3a', name: 'The spare room', line: 'Made up for guests who were not expected, which at Bag End is most of them.' },
-  { x: -27.7, z: -4.8, ry: 0, r: 0.62, color: '#6a4a2a', name: 'A wardrobe', line: 'A whole room devoted to clothes, as hobbits of means have. Waistcoats mostly, in every colour but the one he wanted.' },
-  { x: -15, z: -11.2, ry: Math.PI / 2, r: 0.6, color: '#5a3a1e', name: 'The storage', line: 'Crates, sacks, a ladder, and everything Bilbo meant to throw away and did not. Mathoms, mostly.' },
+  { x: -29.5, z: -4.8, ry: 0, r: 0.62, color: '#6a4a2a', name: 'A wardrobe', line: 'A whole room devoted to clothes, as hobbits of means have. Waistcoats mostly, in every colour but the one he wanted.' },
+  { x: -15, z: -10.05, ry: Math.PI / 2, r: 0.6, color: '#5a3a1e', name: 'The storage', line: 'Crates, sacks, a ladder, and everything Bilbo meant to throw away and did not. Mathoms, mostly.' },
   { x: -23.6, z: -7, ry: 0, r: 0.62, color: '#6a4a2a', name: 'The guest room', line: 'Kept for Gandalf, who never sleeps in it, and for dwarves, who sleep anywhere.' },
   { x: -19.6, z: -7, ry: 0, r: 0.62, color: '#5a4a3a', name: 'The back room', line: 'Where the things go that are too good to throw away and too odd to put anywhere else.' },
   { x: -25.4, z: -5.9, ry: Math.PI / 2, r: 0.62, color: '#3a5a3a', name: 'The back door', line: 'Out to the back garden and the Hill. The way Bilbo left, the night of the party, with a bag and no handkerchief.' },
@@ -221,10 +224,14 @@ export class Den implements World {
   private windowGlow: THREE.MeshBasicMaterial;
   private hemi = new THREE.HemisphereLight('#ffe2b8', '#3a2414', 0.22);
   private envelopeGlint: THREE.Mesh | null = null;
+  /** the general fill lights of the rooms, which ease off at night so the fires and candles carry them */
+  private fillLights: THREE.PointLight[] = [];
   private night = 0;
   private doorPivot = new THREE.Group();
   /** the circle behind the door, which the page fills with the garden while the door is open */
   doorView!: THREE.Mesh;
+  /** every pane and view plane painted with the garden; the page swaps them for the live garden on desktop */
+  readonly windowViews: THREE.Mesh[] = [];
   readonly seenThroughHide: THREE.Object3D[] = [];
   private doorOpen = 0;
   private doorTarget = 0;
@@ -232,6 +239,9 @@ export class Den implements World {
   private brickMat = M.brickIndoor(2);
   private plasterMat = M.limePlaster('#e9dcc2');
   private wallMat = repeated(M.limePlaster('#e9dcc2'), 0.45, 0.45);
+  /** the cellars are cut in the rock: a cooler, greyer plaster, rougher than the best rooms' */
+  private cellarPlasterMat = M.cellarPlaster();
+  private cellarWallMat = repeated(M.cellarPlaster(), 0.6, 0.6);
   private oak: THREE.MeshStandardMaterial;
   /** the ribs, plates, ridges, dado and posts of every room, baked into a few meshes at the end */
   private shell = new THREE.Group();
@@ -317,6 +327,17 @@ export class Den implements World {
     this.windowGlow.map = windowView('#' + pal.sky.getHexString(), t === 'night' ? '#16281a' : '#5d8a3a', '#' + pal.horizon.getHexString());
     this.windowGlow.needsUpdate = true;
     this.hemi.intensity = t === 'night' ? 0.1 : 0.22;
+    this.fillLights.forEach((l) => { l.intensity = l.userData.base * (1 - 0.45 * pal.night); });
+  }
+
+  /** A fill light for a room, remembered so the night can dim it. */
+  private fill(color: string, intensity: number, distance: number, x: number, y: number, z: number): THREE.PointLight {
+    const l = new THREE.PointLight(color, intensity, distance, 2);
+    l.position.set(x, y, z);
+    l.userData.base = intensity;
+    this.fillLights.push(l);
+    this.scene.add(l);
+    return l;
   }
 
   openDoor(): void { this.doorTarget = 1; }
@@ -374,7 +395,7 @@ export class Den implements World {
     const across = r.along === 'x' ? d : w;
     const length = r.along === 'x' ? w : d;
     const profile = vaultProfile(across, r.wall, r.peak, 32);
-    const ceiling = vaultCeiling(profile, length, this.plasterMat);
+    const ceiling = vaultCeiling(profile, length, r.floor === 'stone' ? this.cellarPlasterMat : this.plasterMat);
     if (r.along === 'x') ceiling.rotation.y = Math.PI / 2;
     ceiling.position.set(cx, 0, cz);
     s.add(ceiling);
@@ -442,7 +463,9 @@ export class Den implements World {
     }
     const geo = new THREE.ExtrudeGeometry(shape, { depth: T, bevelEnabled: false, curveSegments: 48 });
     geo.translate(0, 0, -T / 2);
-    const m = new THREE.Mesh(geo, this.wallMat);
+    // a wall with a cellar on either side of it is cellar wall, cooler and greyer, from both sides
+    const cellar = [0.2, 0.5, 0.8].some((f) => [-1, 1].some((side) => roomAt(wd.x0 + ux * len * f - uz * side * (T / 2 + 0.25), wd.z0 + uz * len * f + ux * side * (T / 2 + 0.25))?.floor === 'stone'));
+    const m = new THREE.Mesh(geo, cellar ? this.cellarWallMat : this.wallMat);
     m.position.set(wd.x0, 0, wd.z0);
     m.rotation.y = -Math.atan2(uz, ux);
     m.receiveShadow = true;
@@ -483,7 +506,8 @@ export class Den implements World {
       for (let u = 0; u <= len + 1e-6; u += step) {
         const q = toWorld(Math.min(u, len), T / 2 + 0.25);
         const room = roomAt(q.x, q.z);
-        const wants = room && room.name !== 'pantry' ? room : null;
+        // the pantry and the cellars are plain stores: no panelling
+        const wants = room && room.name !== 'pantry' && room.floor !== 'stone' ? room : null;
         if (wants && current && current.room === wants) current.u1 = Math.min(u, len);
         else {
           if (current) runs.push(current);
@@ -669,6 +693,59 @@ export class Den implements World {
     this.motes = new THREE.Points(dustGeo, new THREE.PointsMaterial({ map: speck, color: '#ffe2b0', size: 0.016, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
     this.motes.raycast = () => {};
     s.add(this.motes);
+    // the painted panes and the view planes behind them, for the page to make live
+    s.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.material === this.windowGlow && m !== this.doorView) this.windowViews.push(m);
+    });
+    this.seenThroughHide.push(...this.windowViews);
+  }
+
+  /** A small bracket clock for a mantelpiece, its hands at eleven. */
+  private mantelClock(): THREE.Group {
+    const clock = new THREE.Group();
+    clock.add(boxMesh(0.16, 0.24, 0.1, DARK_WOOD, 0, 0.12, 0));
+    const faceM = new THREE.Mesh(new THREE.CircleGeometry(0.06, 24), mat('#efe6cf', { roughness: 0.6 }));
+    faceM.position.set(0, 0.14, 0.052);
+    clock.add(faceM);
+    clock.add(boxMesh(0.004, 0.045, 0.004, IRON, 0, 0.16, 0.056).rotateZ(-0.5), boxMesh(0.004, 0.03, 0.004, IRON, 0.01, 0.15, 0.056).rotateZ(0.9));
+    clock.add(boxMesh(0.2, 0.03, 0.12, DARK_WOOD, 0, 0.255, 0));
+    return clock;
+  }
+
+  /**
+   * The contract: one long sheet of parchment, written close from top to bottom in clauses, lying
+   * along +x from the origin, bending over the table's edge at x = 0, falling `drop` to the floor
+   * and curling up again at its foot. A ribbon of quads along that path, so it is one piece.
+   */
+  private contractRibbon(width: number, flat: number, drop: number, curl: number): THREE.Mesh {
+    const tex = contractSheet();
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    const path: THREE.Vector2[] = [];
+    const rb = 0.035, rc = 0.055, re = 0.03;
+    path.push(new THREE.Vector2(-flat, 0.002), new THREE.Vector2(-flat * 0.5, 0.001), new THREE.Vector2(0, 0));
+    for (let i = 1; i <= 5; i++) { const a = (i / 5) * Math.PI / 2; path.push(new THREE.Vector2(rb * Math.sin(a), -rb + rb * Math.cos(a))); }
+    path.push(new THREE.Vector2(rb, -(drop - rc)));
+    for (let i = 1; i <= 5; i++) { const a = (i / 5) * Math.PI / 2; path.push(new THREE.Vector2(rb + rc - rc * Math.cos(a), -(drop - rc) - rc * Math.sin(a))); }
+    const foot = rb + rc + curl;
+    path.push(new THREE.Vector2(foot, -drop));
+    for (let i = 1; i <= 6; i++) { const a = (i / 6) * Math.PI * 0.8; path.push(new THREE.Vector2(foot + re * Math.sin(a), -drop + re - re * Math.cos(a))); }
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    let len = 0;
+    const lens = path.map((p, i) => { if (i > 0) len += p.distanceTo(path[i - 1]); return len; });
+    path.forEach((p, i) => {
+      pos.push(p.x, p.y, -width / 2, p.x, p.y, width / 2);
+      uv.push(0, 1 - lens[i] / len, 1, 1 - lens[i] / len);
+      if (i > 0) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat('#ffffff', { map: tex, roughness: 0.9, side: THREE.DoubleSide }));
+    m.castShadow = true;
+    return m;
   }
 
   // ---------------------------------------------------------------- the rooms
@@ -679,9 +756,7 @@ export class Den implements World {
     chandelier.position.set(0, 1.75, -2.6);
     s.add(chandelier);
     chandelier.traverse((o) => { if (o.name === 'flame') this.flames.push(o); });
-    const light = new THREE.PointLight('#ffc070', 3.5, 8, 2);
-    light.position.set(0, 1.85, -2.6);
-    s.add(light);
+    this.fill('#ffc070', 3.5, 8, 0, 1.85, -2.6);
     this.look(chandelier, 'The chandelier', 'An iron ring of candles, hung a little low for anyone over four foot. A wizard’s hat has been knocked off by it more than once, and the wizard has said things.', undefined, undefined, 3.2);
     const runner = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.4), new THREE.MeshStandardMaterial({ map: runnerRug(), roughness: 1 }));
     runner.rotation.x = -Math.PI / 2;
@@ -775,14 +850,10 @@ export class Den implements World {
     s.add(this.fire.group);
     this.colliders.push(box(cx, -4.5, 2.2, 1.1), post(cx - 1.35, -4.0, 0.3));
     this.look(fp, 'The fire', 'Laid every morning and lit every evening, whether anyone is home or not. The kettle on the crane has been just about to boil for sixty years.', undefined, undefined, 3.5);
-    const mantelY = 1.62, mantelZ = -4.8 + T / 2 + 0.5;
-    const clock = new THREE.Group();
-    clock.add(boxMesh(0.16, 0.24, 0.1, DARK_WOOD, 0, 0.12, 0));
-    const faceM = new THREE.Mesh(new THREE.CircleGeometry(0.06, 24), mat('#efe6cf', { roughness: 0.6 }));
-    faceM.position.set(0, 0.14, 0.052);
-    clock.add(faceM);
-    clock.add(boxMesh(0.004, 0.045, 0.004, IRON, 0, 0.16, 0.056).rotateZ(-0.5), boxMesh(0.004, 0.03, 0.004, IRON, 0.01, 0.15, 0.056).rotateZ(0.9));
-    clock.add(boxMesh(0.2, 0.03, 0.12, DARK_WOOD, 0, 0.255, 0));
+    // the chimney breast comes out as far as the shelf, so the mantel things stand on a board in front of it
+    const mantelY = 1.645, mantelZ = -4.8 + T / 2 + 0.3 + 0.38;
+    s.add(boxMesh(2.3, 0.03, 0.22, DARK_WOOD, cx, 1.63, -4.8 + T / 2 + 0.3 + 0.33));
+    const clock = this.mantelClock();
     clock.position.set(cx, mantelY, mantelZ);
     s.add(clock);
     this.look(clock, 'The clock', 'It says eleven. It has said eleven since the morning of the party, and nobody has had the heart to wind it.', undefined, undefined, 3);
@@ -795,7 +866,7 @@ export class Den implements World {
     const mantelLight = new THREE.PointLight('#ffc070', 0.9, 4, 2);
     mantelLight.position.set(cx, mantelY + 0.25, mantelZ + 0.5);
     s.add(mantelLight);
-    const envelope = boxMesh(0.14, 0.09, 0.006, mat('#e9dcbb', { roughness: 0.9 }), cx + 0.35, mantelY + 0.045, mantelZ + 0.1);
+    const envelope = boxMesh(0.14, 0.09, 0.006, mat('#e9dcbb', { roughness: 0.9 }), cx + 0.35, mantelY + 0.045, mantelZ + 0.03);
     envelope.rotation.y = 0.2;
     envelope.rotation.x = -0.15;
     s.add(envelope);
@@ -982,9 +1053,23 @@ export class Den implements World {
     const s = this.scene;
     const cx = -11.9;
     const range = new THREE.Group();
-    range.add(slab(2.0, 1.0, 0.7, this.brickMat, 0, 0.5, 0));
+    // the brick body, with the firebox cut right through it so the fire is seen: a dark back,
+    // an iron frame round the mouth and two bars across it
+    const body = new THREE.Shape();
+    body.moveTo(-1, 0); body.lineTo(1, 0); body.lineTo(1, 1); body.lineTo(-1, 1); body.closePath();
+    const mouth = new THREE.Path();
+    mouth.moveTo(-0.7, 0.22); mouth.lineTo(-0.1, 0.22); mouth.lineTo(-0.1, 0.57); mouth.lineTo(-0.7, 0.57); mouth.closePath();
+    body.holes.push(mouth);
+    const bodyGeo = new THREE.ExtrudeGeometry(body, { depth: 0.7, bevelEnabled: false });
+    bodyGeo.translate(0, 0, -0.35);
+    const bodyMesh = new THREE.Mesh(bodyGeo, repeated(this.brickMat, 0.5, 0.5));
+    bodyMesh.castShadow = bodyMesh.receiveShadow = true;
+    range.add(bodyMesh);
+    const soot = mat('#15100c', { roughness: 1 });
+    range.add(slab(0.6, 0.35, 0.04, soot, -0.4, 0.395, 0.03));
+    range.add(boxMesh(0.68, 0.03, 0.03, IRON, -0.4, 0.585, 0.36), boxMesh(0.68, 0.03, 0.03, IRON, -0.4, 0.205, 0.36), boxMesh(0.03, 0.41, 0.03, IRON, -0.715, 0.395, 0.36), boxMesh(0.03, 0.41, 0.03, IRON, -0.085, 0.395, 0.36));
+    [0.3, 0.4].forEach((y) => range.add(cylMesh(0.008, 0.008, 0.6, IRON, -0.4, y, 0.34, 6).rotateZ(Math.PI / 2)));
     range.add(slab(2.1, 0.06, 0.8, mat('#4a4a4a', { roughness: 0.8 }), 0, 1.03, 0));
-    range.add(slab(0.8, 0.6, 0.05, mat('#15100c'), -0.4, 0.45, 0.36));
     range.add(boxMesh(0.5, 0.4, 0.04, IRON, 0.5, 0.5, 0.37), sphereMesh(0.02, BRASS, 0.7, 0.5, 0.4, 8));
     // a plastered hood over the range, a heavy beam along its front edge, and copper pans hung under it
     const hoodMat = M.limePlaster('#ead9b8');
@@ -997,14 +1082,20 @@ export class Den implements World {
       range.add(pan);
     });
     for (let i = 0; i < 4; i++) {
+      if (i === 1) continue;
       const pot = turned([[0.05 + i * 0.01, 0], [0.08 + i * 0.01, 0.05], [0.07 + i * 0.01, 0.12]], i % 2 ? IRON : mat('#b87333', { roughness: 0.5, metalness: 0.4 }), 12);
       pot.position.set(-0.8 + i * 0.5, 1.06, 0.1);
       range.add(pot);
     }
+    const kt = kettle();
+    kt.position.set(-0.3, 1.06, 0.14);
+    kt.rotation.y = 0.6;
+    range.add(kt);
     // the range stands against the inner wall, west of the way through to the atrium
     range.position.set(-13.5, 0, -4.8 + T / 2 + 0.35);
     s.add(range);
-    this.rangeFire.group.position.set(-13.9, 0.2, -4.8 + T / 2 + 0.6);
+    // the fire sits in the firebox, its light at the mouth
+    this.rangeFire.group.position.set(-13.9, 0.23, -4.8 + T / 2 + 0.35 + 0.17);
     this.rangeFire.group.scale.set(0.6, 0.7, 0.6);
     s.add(this.rangeFire.group);
     this.colliders.push(box(-13.5, -4.45, 2.1, 0.8));
@@ -1014,8 +1105,13 @@ export class Den implements World {
     [[-0.7, -0.3], [0.7, -0.3], [-0.7, 0.3], [0.7, 0.3]].forEach(([x, z]) => { const l = turnedLeg(0.8, 0.03, this.oak); l.position.set(x, 0, z); work.add(l); });
     work.add(boxMesh(1.4, 0.05, 0.6, this.oak, 0, 0.25, 0));
     work.add(cylMesh(0.15, 0.17, 0.04, mat('#d8c8a0', { roughness: 1 }), -0.4, 0.87, 0, 16));
-    [0, 1, 2, 3].forEach((i) => work.add(sphereMesh(0.045, mat(i % 2 ? '#c8a040' : '#d87a3a', { roughness: 0.9 }), -0.4 + Math.cos(i * 1.6) * 0.08, 0.9, Math.sin(i * 1.6) * 0.08, 10)));
-    work.add(boxMesh(0.18, 0.004, 0.03, IRON, 0.2, 0.86, 0.1), boxMesh(0.08, 0.02, 0.025, DARK_WOOD, 0.33, 0.86, 0.1));
+    [0, 1, 2, 3].forEach((i) => { const p = sphereMesh(0.045, mat(i % 2 ? '#8a6a48' : '#9a7a54', { roughness: 1 }), -0.4 + Math.cos(i * 1.6) * 0.08, 0.9, Math.sin(i * 1.6) * 0.08, 10); p.scale.set(1.2, 0.8, 0.95); p.rotation.y = i; work.add(p); });
+    work.add(boxMesh(0.18, 0.004, 0.03, IRON, -0.05, 0.86, -0.3), boxMesh(0.08, 0.02, 0.025, DARK_WOOD, 0.08, 0.86, -0.3));
+    // tea for whoever has knocked: the tray by the cabbage
+    const tray = teaTray();
+    tray.position.set(0.05, 0.85, 0.2);
+    tray.rotation.y = -0.2;
+    work.add(tray);
     work.add(sphereMesh(0.13, mat('#9bc47a', { roughness: 1 }), 0.5, 0.95, -0.15, 12));
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
@@ -1028,7 +1124,7 @@ export class Den implements World {
     s.add(work);
     s.add(contactShadow(1.6, 0.8, cx, -2.6, 0.4));
     this.colliders.push(box(cx, -2.6, 1.7, 0.9));
-    this.look(work, 'The kitchen table', 'Potatoes, onions, a cabbage and the good knife. Supper is being thought about, which with hobbits is most of the day.', undefined, undefined, 3);
+    this.look(work, 'The kitchen table', 'Potatoes, a cabbage, the good knife, and a tray of tea for the visitor at the door, who was not expected and did not say no.', undefined, undefined, 3);
     // a beam over the table hung with herbs, onions and a pan or two
     const beam = boxMesh(3.0, 0.1, 0.1, DARK_WOOD, cx, 1.7, -2.6);
     s.add(beam);
@@ -1070,9 +1166,7 @@ export class Den implements World {
     sink.position.set(cx, 0, -0.4 - T / 2 - 0.28);
     s.add(sink);
     this.colliders.push(box(cx, -0.85, 1.1, 0.55));
-    const light = new THREE.PointLight('#ffc070', 3, 7, 2);
-    light.position.set(cx, 1.6, -2.2);
-    s.add(light);
+    this.fill('#ffc070', 3, 7, cx, 1.6, -2.2);
     // a sconce by the way through to the atrium, and plates and a picture on the wall over the sink
     const sc = sconce();
     sc.position.set(-10.2, 1.45, -4.8 + T / 2 + 0.02);
@@ -1104,32 +1198,60 @@ export class Den implements World {
       s.add(ch);
       this.colliders.push(post(cx + e * 1.95, cz, 0.26));
     });
-    for (let i = 0; i < 6; i++) {
-      const x = cx - 1.1 + (i % 3) * 1.1, z = cz + (i < 3 ? 0.3 : -0.3);
-      const p = plate(['#2f5aa0', '#8a2a22', '#3f7a2a'][i % 3], 0.1);
-      p.position.set(x, 0.775, z);
-      s.add(p);
-      const mug = turned([[0.03, 0], [0.034, 0.03], [0.032, 0.08]], mat(i % 2 ? '#5a6a4a' : '#8a6a3a', { roughness: 0.6 }), 12);
-      mug.position.set(x + 0.18, 0.77, z + (i < 3 ? 0.12 : -0.12));
-      s.add(mug);
-    }
-    [-0.9, 0, 0.9].forEach((dx) => {
+    // supper is over: the plates washed and stacked at the west end, the mugs gathered, one of
+    // them on its side, and the crumbs not yet swept
+    const top = 0.77;
+    const cleared = new THREE.Group();
+    const stackA = plateStack(7, '#2f5aa0');
+    stackA.position.set(cx - 1.25, top, cz - 0.2);
+    const stackB = plateStack(4, '#8a2a22');
+    stackB.position.set(cx - 1.25, top, cz + 0.15);
+    stackB.rotation.y = 0.5;
+    cleared.add(stackA, stackB);
+    this.look(stackA, 'The washing-up', 'Done, every plate of it, by thirteen dwarves throwing them from hand to hand across the kitchen while they sang. Not one was so much as chipped, which annoyed him more than a breakage would have.', undefined, undefined, 2.8);
+    const mugM = (i: number) => mat(i % 2 ? '#5a6a4a' : '#8a6a3a', { roughness: 0.6 });
+    [[-0.85, 0.3], [-0.7, 0.42], [-0.95, 0.5], [1.3, -0.35]].forEach(([dx, dz], i) => {
+      const mug = turned([[0.03, 0], [0.034, 0.03], [0.032, 0.08]], mugM(i), 12);
+      mug.position.set(cx + dx, top, cz + dz);
+      cleared.add(mug);
+    });
+    const tipped = turned([[0.03, 0], [0.034, 0.03], [0.032, 0.08]], mugM(1), 12);
+    tipped.position.set(cx + 0.95, top + 0.032, cz + 0.3);
+    tipped.rotation.set(0, 0.3, Math.PI / 2 - 0.1);
+    cleared.add(tipped);
+    const crumb = mat('#b27a3a', { roughness: 1 });
+    [[0.2, 0.3], [0.32, 0.36], [0.5, -0.3], [-0.2, -0.35], [0.9, 0.42], [-0.4, 0.33], [0.05, -0.28]].forEach(([dx, dz]) => cleared.add(cylMesh(0.01, 0.012, 0.005, crumb, cx + dx, top + 0.003, cz + dz, 6)));
+    shadowed(cleared);
+    s.add(mergeByMaterial(cleared));
+    // the map of the mountain spread flat in the middle of the board, a candle on one corner and a
+    // mug holding down the other, the way it was read that night
+    const map = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.65), mat('#ffffff', { map: mountainMap(), roughness: 0.95, side: THREE.DoubleSide }));
+    map.rotation.set(-Math.PI / 2, 0, Math.PI / 2 + 0.12);
+    map.position.set(cx + 0.3, top + 0.004, cz);
+    map.receiveShadow = true;
+    s.add(map);
+    this.look(map, 'The map of the Mountain', 'A mountain with a dragon drawn over it in red, runes along the top, and a hand in the margin pointing at nothing. It was laid out on this table by a dwarf who meant business, and it has been left here since, because nobody wanted to be the one to fold it.', undefined, undefined, 2.6);
+    const holdMug = turned([[0.03, 0], [0.034, 0.03], [0.032, 0.08]], mugM(0), 12);
+    holdMug.position.set(cx + 0.6, top + 0.005, cz + 0.2);
+    s.add(holdMug);
+    [-1.5, 0.02].forEach((dx, i) => {
       const c = candlestick();
-      c.position.set(cx + dx, 0.77, cz);
+      c.position.set(cx + dx, top + (i ? 0.005 : 0), cz + (i ? -0.26 : 0.35));
       s.add(c);
       this.flames.push(c.getObjectByName('flame')!);
     });
-    const light = new THREE.PointLight('#ffc070', 2.8, 7, 2);
-    light.position.set(cx, 1.3, cz);
-    s.add(light);
-    const loaf = sphereMesh(0.12, mat('#b27a3a', { roughness: 1 }), cx - 0.4, 0.83, cz, 12);
+    this.fill('#ffc070', 2.8, 7, cx, 1.3, cz);
+    const loaf = sphereMesh(0.11, mat('#b27a3a', { roughness: 1 }), cx - 0.55, 0.83, cz + 0.35, 12);
     loaf.scale.set(1.4, 0.6, 0.8);
     s.add(loaf);
-    s.add(cylMesh(0.09, 0.09, 0.07, mat('#e9c76a', { roughness: 0.8 }), cx + 0.45, 0.81, cz, 16));
+    const heel = cheeseWheel(0.09, 0.07);
+    heel.position.set(cx - 0.3, top, cz - 0.38);
+    heel.rotation.y = 2.4;
+    s.add(heel);
     const jug = turned([[0.04, 0], [0.07, 0.04], [0.075, 0.14], [0.05, 0.2], [0.055, 0.22]], mat('#4a6a8a', { roughness: 0.5 }), 14);
-    jug.position.set(cx + 1.2, 0.77, cz + 0.1);
+    jug.position.set(cx + 1.25, top, cz + 0.1);
     s.add(jug);
-    this.look(table, 'The dining table', 'Laid for a quiet supper for one, which is to say for two, in case. Thirteen dwarves once sat at it, and the fourteenth stood on it to sing about the plates.', undefined, undefined, 3.5);
+    this.look(table, 'The dining table', 'Cleared, which it was not an hour ago. Thirteen dwarves sat at it, and the fourteenth stood on it to make a point, and the pantry was never the same.', undefined, undefined, 3.5);
     const dr = dresser(this.oak);
     dr.position.set(cx, 0, -4.8 + T / 2 + 0.26);
     s.add(dr);
@@ -1150,7 +1272,7 @@ export class Den implements World {
     s.add(scD);
     this.flames.push(scD.getObjectByName('flame')!);
     this.look(dr, 'The dresser', 'The good plates, the better plates, and the plates for dwarves. One row short since a certain evening, and nobody will say which.', undefined, undefined, 3);
-    const rugMesh = new THREE.Mesh(new THREE.CircleGeometry(1.4, 40), new THREE.MeshStandardMaterial({ map: rug(['#2f5a3a', '#e4d6b4', '#8a2a22', '#3a5a3a']), roughness: 1, transparent: true }));
+    const rugMesh = new THREE.Mesh(new THREE.CircleGeometry(1.4, 40), new THREE.MeshStandardMaterial({ map: braidedRug(['#2f5a3a', '#e4d6b4', '#8a2a22', '#3a5a3a']), roughness: 1, transparent: true }));
     rugMesh.rotation.x = -Math.PI / 2;
     rugMesh.position.set(cx, 0.012, cz);
     rugMesh.receiveShadow = true;
@@ -1205,9 +1327,7 @@ export class Den implements World {
     c.position.set(cx - 0.9, 0.825, -2.1);
     s.add(c);
     this.flames.push(c.getObjectByName('flame')!);
-    const light = new THREE.PointLight('#ffc070', 2.6, 7, 2);
-    light.position.set(cx, 1.5, -2.5);
-    s.add(light);
+    this.fill('#ffc070', 2.6, 7, cx, 1.5, -2.5);
     // a tapestry of the Party Tree over the chest, and a sconce by the door to the bedroom
     const tap = tapestry(0.5, 0.62);
     tap.position.set(-25 + T / 2 + 0.03, 1.58, -2.2);
@@ -1227,18 +1347,43 @@ export class Den implements World {
     this.colliders.push(box(cx + 1.5, -1.4, 0.85, 0.85));
     const chest = new THREE.Group();
     chest.add(boxMesh(0.7, 0.4, 0.42, DARK_WOOD, 0, 0.2, 0));
+    // the lid, hinged at the back and propped open a hand's width on the sword, whose hilt
+    // stands out of the gap
+    const hinge = new THREE.Group();
     const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.7, 16, 1, false, 0, Math.PI), DARK_WOOD);
     lid.rotation.z = Math.PI / 2;
-    lid.position.y = 0.4;
-    chest.add(lid);
-    [-0.25, 0.25].forEach((x) => chest.add(boxMesh(0.05, 0.42, 0.44, IRON, x, 0.2, 0)));
+    lid.position.z = 0.21;
+    hinge.add(lid);
+    [-0.25, 0.25].forEach((x) => hinge.add(boxMesh(0.05, 0.03, 0.44, IRON, x, 0.01, 0.21)));
+    hinge.position.set(0, 0.4, -0.21);
+    hinge.rotation.x = -0.42;
+    chest.add(hinge);
+    [-0.25, 0.25].forEach((x) => chest.add(boxMesh(0.05, 0.4, 0.44, IRON, x, 0.2, 0)));
     chest.add(boxMesh(0.08, 0.1, 0.02, BRASS, 0, 0.36, 0.22));
+    const sword = new THREE.Group();
+    sword.add(boxMesh(0.03, 0.006, 0.22, mat('#d8dde2', { roughness: 0.35, metalness: 0.3 }), 0, 0, -0.1));
+    sword.add(boxMesh(0.16, 0.025, 0.03, BRASS, 0, 0, 0.02));
+    sword.add(cylMesh(0.014, 0.016, 0.12, mat('#2a1e16', { roughness: 0.9 }), 0, 0, 0.095, 10).rotateX(Math.PI / 2));
+    sword.add(sphereMesh(0.022, BRASS, 0, 0, 0.165, 10));
+    sword.position.set(0.1, 0.43, 0.2);
+    sword.rotation.set(0.5, 0.15, 0);
+    chest.add(sword);
+    this.look(sword, 'A small sword', 'Elvish work, found in a troll-hoard and worn once in anger. It glows at the edges when there are goblins about, which in the Shire is never, so far.', undefined, undefined, 2.4);
     chest.position.set(-25 + T / 2 + 0.45, 0, -4.0);
     chest.rotation.y = 0.3;
     shadowed(chest);
     s.add(chest);
     this.colliders.push(box(-25 + T / 2 + 0.45, -4.0, 0.85, 0.6));
-    this.look(chest, 'An old chest', 'Inside, under a travelling blanket: a small sword that once glowed blue when goblins were near, and a shirt of silver rings folded up like nothing at all. He is not sure he should have either.', undefined, undefined, 3);
+    // the shirt of silver rings, folded on a travelling blanket beside the chest
+    const blanket = boxMesh(0.5, 0.012, 0.42, M.cloth('#4a3a2e'), -25 + T / 2 + 1.05, 0.006, -4.1);
+    blanket.rotation.y = 0.2;
+    s.add(blanket);
+    const shirt = boxMesh(0.3, 0.05, 0.24, mat('#c8d0d8', { roughness: 0.45, metalness: 0.3 }), -25 + T / 2 + 1.05, 0.037, -4.1);
+    shirt.rotation.y = 0.35;
+    s.add(shirt, boxMesh(0.26, 0.02, 0.1, mat('#c8d0d8', { roughness: 0.45, metalness: 0.3 }), -25 + T / 2 + 1.03, 0.07, -4.14).rotateY(0.35));
+    s.add(contactShadow(0.6, 0.5, -25 + T / 2 + 1.05, -4.1, 0.3));
+    this.look(shirt, 'A shirt of silver rings', 'Light as linen and folded as small. A dwarf gave it to him for a parting gift, and the dwarf, as it turned out, had been more generous than he knew.', undefined, undefined, 2.4);
+    this.look(chest, 'An old chest', 'Opened this morning for the first time in years, and the travelling blanket taken out and laid on the floor. He is not sure he should still have either of the things that were under it.', undefined, undefined, 3);
     const stack = bookStackDetailed(4);
     stack.position.set(cx + 1.0, 0, -2.9);
     s.add(stack);
@@ -1280,14 +1425,12 @@ export class Den implements World {
     nightstand.position.set(cx - 1.3, 0, -3.0);
     s.add(nightstand);
     this.colliders.push(box(cx - 1.3, -3.0, 0.45, 0.45));
-    const bedLight = new THREE.PointLight('#ffc070', 2.2, 6, 2);
-    bedLight.position.set(cx - 1.2, 1.0, -3.0);
-    s.add(bedLight);
+    this.fill('#ffc070', 2.2, 6, cx - 1.2, 1.0, -3.0);
     [-0.1, 0.12].forEach((dz) => { const slipper = boxMesh(0.22, 0.05, 0.1, M.cloth('#7a2e22'), cx - 0.3, 0.025, -3.05 + dz); s.add(slipper); });
     const chestB = boxMesh(1.0, 0.45, 0.45, DARK_WOOD, cx + 1.5, 0.225, -3.9);
     s.add(chestB, boxMesh(0.08, 0.1, 0.02, BRASS, cx + 1.5, 0.4, -3.67));
     this.colliders.push(box(cx + 1.5, -3.9, 1.05, 0.5));
-    const rugB = new THREE.Mesh(new THREE.CircleGeometry(0.8, 32), new THREE.MeshStandardMaterial({ map: rug(['#5a4a7a', '#e4d6b4', '#3a3a5a', '#8a7a9a']), roughness: 1, transparent: true }));
+    const rugB = new THREE.Mesh(new THREE.CircleGeometry(0.8, 32), new THREE.MeshStandardMaterial({ map: braidedRug(['#5a4a7a', '#e4d6b4', '#3a3a5a', '#8a7a9a']), roughness: 1, transparent: true }));
     rugB.rotation.x = -Math.PI / 2;
     rugB.position.set(cx, 0.012, -2.2);
     s.add(rugB);
@@ -1362,10 +1505,8 @@ export class Den implements World {
     chandelier.position.set(cx, 2.0, cz);
     s.add(chandelier);
     chandelier.traverse((o) => { if (o.name === 'flame') this.flames.push(o); });
-    const light = new THREE.PointLight('#ffc070', 4.5, 10, 2);
-    light.position.set(cx, 2.1, cz);
-    s.add(light);
-    const rugMesh = new THREE.Mesh(new THREE.CircleGeometry(1.8, 48), new THREE.MeshStandardMaterial({ map: rug(['#7a2e22', '#e4d6b4', '#2f5a3a', '#b8864a']), roughness: 1, transparent: true }));
+    this.fill('#ffc070', 4.5, 10, cx, 2.1, cz);
+    const rugMesh = new THREE.Mesh(new THREE.CircleGeometry(1.8, 48), new THREE.MeshStandardMaterial({ map: braidedRug(['#7a2e22', '#e4d6b4', '#2f5a3a', '#b8864a']), roughness: 1, transparent: true }));
     rugMesh.rotation.x = -Math.PI / 2;
     rugMesh.position.set(cx, 0.012, cz);
     rugMesh.receiveShadow = true;
@@ -1397,7 +1538,8 @@ export class Den implements World {
     // pegs round the walls for hoods, and a bench
     const hoods = ['#2f5aa0', '#d9b24a', '#3f7a2a', null, '#8a2a22', '#6a4a8a'];
     for (let i = 0; i < 6; i++) {
-      const x = cx - 3.0 + i * 1.2;
+      // the second peg steps aside from the bay post that stands at -14.9
+      const x = cx - 3.0 + i * 1.2 + (i === 1 ? 0.28 : 0);
       s.add(cylMesh(0.012, 0.016, 0.1, BRASS, x, 1.4, -9.4 + T / 2 + 0.05, 8).rotateX(Math.PI / 2 - 0.3));
       const color = hoods[i];
       if (!color) continue;
@@ -1423,11 +1565,7 @@ export class Den implements World {
     s.add(bench);
     this.colliders.push(box(cx + 2.4, -9.0, 1.65, 0.4));
     // a tall clock, and pictures either side of the pantry door
-    const tall = new THREE.Group();
-    tall.add(boxMesh(0.42, 1.9, 0.3, DARK_WOOD, 0, 0.95, 0));
-    tall.add(cylMesh(0.14, 0.14, 0.02, mat('#efe6cf', { roughness: 0.6 }), 0, 1.6, 0.16, 24).rotateX(Math.PI / 2));
-    tall.add(boxMesh(0.2, 0.9, 0.02, mat('#2a1a10'), 0, 0.8, 0.155));
-    tall.add(cylMesh(0.06, 0.06, 0.01, BRASS, 0, 0.5, 0.17, 16).rotateX(Math.PI / 2));
+    const tall = longcaseClock();
     tall.position.set(-17 + T / 2 + 0.2, 0, -6.0);
     tall.rotation.y = Math.PI / 2;
     shadowed(tall);
@@ -1436,119 +1574,186 @@ export class Den implements World {
     this.look(tall, 'The long-case clock', 'It keeps time, which is more than the one on the mantel does. Every hour it says so, and every hour Bilbo says there is no need to go on about it.', undefined, undefined, 3);
   }
 
-  /** The pantry behind the atrium, as the dwarves found it, and the cellar doors beyond. */
+  /** The pantry behind the atrium, as thirteen dwarves left it, and the cellar doors beyond. */
   private pantry(): void {
     const s = this.scene;
     const cx = -13.0;
-    const cheese = mat('#e9c76a', { roughness: 0.8 });
-    const crust = mat('#b27a3a', { roughness: 0.9 });
-    const jar = mat('#7a4a2a', { roughness: 0.4 });
-    const glass = new THREE.MeshStandardMaterial({ color: '#a8c0a0', roughness: 0.2, transparent: true, opacity: 0.6 });
-    [-15 + T / 2 + 0.17, -11 - T / 2 - 0.17].forEach((x, side) => {
-      [0.45, 0.85, 1.25].forEach((y, row) => {
-        s.add(boxMesh(0.3, 0.03, 2.4, this.oak, x, y, -11.0));
-        for (let i = 0; i < 6; i++) {
-          const z = -12.05 + i * 0.4;
-          if ((row + side) % 3 === 0) s.add(cylMesh(0.08, 0.08, 0.07, i % 2 ? cheese : crust, x, y + 0.05, z, 14));
-          else if ((row + side) % 3 === 1) s.add(cylMesh(0.04, 0.045, 0.14, i % 3 ? jar : glass, x, y + 0.085, z, 12));
-          else {
-            s.add(cylMesh(0.07, 0.075, 0.05, crust, x, y + 0.04, z, 14));
-            if (i % 2) s.add(sphereMesh(0.03, mat('#c23a3a'), x, y + 0.08, z, 8));
-          }
-        }
-      });
-      this.colliders.push(box(x, -11.0, 0.36, 2.5));
+    const stock = new THREE.Group();
+    const put = (o: THREE.Object3D, x: number, y: number, z: number, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; stock.add(o); return o; };
+    // the east shelves run the length of the wall; the west ones stop short of the storage door
+    // in the front corner. Three rows each, and the things on them big enough to read from the door
+    const ex = -11 - T / 2 - 0.17, wx = -15 + T / 2 + 0.17;
+    [0.45, 0.85, 1.25].forEach((y) => stock.add(boxMesh(0.3, 0.03, 2.4, this.oak, ex, y, -11.0), boxMesh(0.3, 0.03, 1.45, this.oak, wx, y, -11.5)));
+    this.colliders.push(box(ex, -11.0, 0.36, 2.5), box(wx, -11.5, 0.36, 1.55));
+    // east, bottom: two wheels of cheese one on the other, a crock, apples, a loaf
+    const big = put(cheeseWheel(0.14, 0.1), ex, 0.465, -11.9, 0.8);
+    put(cheeseWheel(0.09, 0.07, '#e0b860', '#f4e4a0'), ex, 0.565, -11.9, 2.1);
+    put(crock(0.24, 0.1), ex, 0.465, -11.35);
+    put(basket(0.13, 0.1, 'apples'), ex, 0.465, -10.8);
+    put(loaf(0.28), ex, 0.465, -10.2, Math.PI / 2 + 0.2);
+    // east, middle: the shelf the dwarves cleared. Two pies left at one end, bare board the rest of
+    // the way, and what they dropped on the floor beneath it
+    put(pie(0.1), ex, 0.865, -12.05);
+    put(pie(0.09), ex, 0.865, -11.75);
+    const left = plate('#8a2a22', 0.1);
+    left.position.set(ex + 0.02, 0.87, -10.4);
+    left.rotation.y = 0.4;
+    stock.add(left);
+    const fallen = plate('#2f5aa0', 0.1);
+    fallen.position.set(ex - 0.32, 0.03, -10.7);
+    fallen.rotation.set(0.25, 0.9, 0.1);
+    stock.add(fallen);
+    const dropped = pie(0.1);
+    dropped.position.set(ex - 0.38, 0.02, -11.15);
+    dropped.rotation.set(0.0, 1.1, 1.25);
+    stock.add(dropped);
+    [[-0.3, -10.95], [-0.42, -10.85], [-0.36, -11.3], [-0.5, -11.05]].forEach(([dx, z]) => stock.add(cylMesh(0.012, 0.015, 0.006, mat('#b27a3a', { roughness: 1 }), ex + dx, 0.003, z, 6)));
+    // east, top: bottles, a jar of plums, the tea tin
+    put(bottle(0.26), ex, 0.265 + 1.0, -12.0);
+    put(bottle(0.24), ex + 0.03, 0.265 + 1.0, -11.8);
+    put(clothJar(0.16), ex, 1.265, -11.35);
+    put(crock(0.18, 0.08), ex, 1.265, -10.85);
+    put(tin(0.14), ex, 1.265, -10.3);
+    // west, bottom to top: apples, crocks, a cheese, a loaf, bottles and jars
+    put(basket(0.15, 0.11, 'apples'), wx, 0.465, -12.0);
+    put(crock(0.24, 0.1), wx, 0.465, -11.45);
+    put(crock(0.18, 0.08), wx, 0.465, -11.0);
+    put(cheeseWheel(0.13, 0.09, '#c89a3a', '#efe0a0'), wx, 0.865, -12.0, 2.6);
+    put(loaf(0.26), wx, 0.865, -11.45, Math.PI / 2 - 0.3);
+    put(bottle(0.26), wx, 0.865, -11.0);
+    put(bottle(0.22), wx + 0.04, 0.865, -10.85);
+    put(clothJar(0.16), wx, 1.265, -12.0);
+    put(tin(0.14), wx, 1.265, -11.6);
+    put(clothJar(0.14), wx, 1.265, -11.2);
+    put(crock(0.16, 0.07), wx, 1.265, -10.85);
+    // the hams hang from hooks in the vault, high enough to walk under, and a string of sausages
+    [[cx + 0.8, -11.8, 0.42], [cx - 0.8, -10.9, 0.38], [cx + 0.9, -10.3, 0.36]].forEach(([x, z, len]) => {
+      stock.add(cylMesh(0.006, 0.006, 0.22, IRON, x, 1.98, z, 4));
+      put(hamJoint(len), x, 1.88, z);
     });
-    // the hams hang high and to the sides, over the shelves, where a hobbit walks under them
-    [[cx + 0.75, -11.6], [cx - 0.75, -10.4]].forEach(([x, z]) => {
-      s.add(cylMesh(0.004, 0.004, 0.2, IRON, x, 1.72, z, 4));
-      const ham = sphereMesh(0.1, mat('#6a3a2e', { roughness: 0.9 }), x, 1.52, z, 10);
-      ham.scale.set(0.8, 1.3, 0.8);
-      s.add(ham);
-      const cut = cylMesh(0.06, 0.06, 0.01, mat('#c98a7a', { roughness: 0.8 }), x, 1.39, z, 12);
-      s.add(cut);
-      const loop = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.004, 4, 10), mat('#d8ccb0'));
-      loop.position.set(x, 1.64, z);
-      s.add(loop);
-    });
-    // a sack and a barrel in the front corners, clear of the cellar doorways at the back
-    const sack = sphereMesh(0.28, mat('#d8ccb0', { roughness: 1 }), cx + 1.3, 0.26, -9.95, 10);
+    stock.add(cylMesh(0.006, 0.006, 0.22, IRON, cx - 0.6, 1.98, -11.9, 4));
+    put(sausageString(6), cx - 0.6, 1.88, -11.9);
+    // a sack in the back corner by the wine cellar door, and a cask stood on end in the front corner
+    const sack = sphereMesh(0.28, mat('#d8ccb0', { roughness: 1 }), cx - 1.55, 0.26, -12.5, 10);
     sack.scale.set(1, 1.1, 0.8);
-    s.add(sack);
-    const barrel = cylMesh(0.24, 0.22, 0.6, OAK, cx - 1.3, 0.3, -9.95, 14);
-    s.add(barrel);
-    this.colliders.push(post(cx - 1.3, -9.95, 0.28), post(cx + 1.3, -9.95, 0.3));
-    const light = new THREE.PointLight('#ffc070', 1.6, 6, 2);
-    light.position.set(cx, 1.6, -11.0);
-    s.add(light);
-    this.look(sack, 'The pantry', 'Seed cake, pork pie, three cheeses, apple tart, pickles, a cold chicken and two hams. Thirteen uninvited dwarves could clear it in an evening, and once did.', undefined, undefined, 3.5);
+    stock.add(sack, cylMesh(0.1, 0.12, 0.1, mat('#d8ccb0', { roughness: 1 }), cx - 1.55, 0.56, -12.5, 8));
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.008, 5, 12), mat('#8a6a4a'));
+    tie.rotation.x = Math.PI / 2;
+    tie.position.set(cx - 1.55, 0.58, -12.5);
+    stock.add(tie);
+    put(cask(0.26, 0.7), cx + 1.3, 0, -9.95, 0.6);
+    this.colliders.push(post(cx - 1.55, -12.5, 0.3), post(cx + 1.3, -9.95, 0.28));
+    shadowed(stock);
+    s.add(mergeByMaterial(stock));
+    this.fill('#ffc070', 1.6, 6, cx, 1.6, -11.0);
+    this.look(big, 'The pantry', 'Seed cake, pork pie, three cheeses, apple tart, pickles, a cold chicken and two hams. Thirteen uninvited dwarves cleared it in an evening, and left the shelves looking surprised.', undefined, undefined, 3.5);
+    this.look(fallen, 'A plate on the floor', 'Whole, which is more than it had any right to be, and nowhere near where it was put. The pie beside it was carried off the shelf by a dwarf whose hands were already full.', undefined, undefined, 2.4);
   }
 
-  /** The wine cellar and the cold cellar through the back of the pantry: ale and Old Winyards, cheese and butter and hams. */
+  /** The wine cellar and the cold cellar through the back of the pantry: the ale the dwarves carried up, Old Winyards, cheese and butter and hams. */
   private cellars(): void {
     const s = this.scene;
     const stone = mat('#8a8278', { roughness: 1 });
-    // the wine cellar: casks on a cradle along the west wall, a rack of bottles on the east
-    const wx = -14.3;
-    [-14.0, -15.2].forEach((z, i) => {
-      const cask = cylMesh(0.3, 0.3, 0.7, OAK, 0, 0, 0, 16);
-      cask.rotation.z = Math.PI / 2;
-      const g = new THREE.Group();
-      g.add(cask);
-      [-0.25, 0.25].forEach((x) => g.add(new THREE.Mesh(new THREE.TorusGeometry(0.305, 0.012, 6, 20), IRON).rotateY(Math.PI / 2).translateZ(x)));
-      g.add(boxMesh(0.8, 0.08, 0.5, DARK_WOOD, 0, -0.34, 0));
-      g.add(cylMesh(0.02, 0.025, 0.08, BRASS, 0.36, -0.1, 0, 8).rotateZ(Math.PI / 2));
-      g.position.set(-15.6 + T / 2 + 0.45, 0.42, z);
-      g.rotation.y = Math.PI / 2;
-      shadowed(g);
-      s.add(g);
-      if (i === 0) this.look(g, 'The beer', 'Two casks of the Dragon’s best, and a tap that thirteen dwarves found before they found the kitchen.', undefined, undefined, 3);
+    // the wine cellar: three casks on a cradle along the west wall, their ends to the room, the
+    // middle one tapped with a bowl under the drip; a rack of bottles on the east wall
+    const still = new THREE.Group();
+    const cradleX = -15.6 + T / 2 + 0.03;
+    [0.14, 0.56].forEach((dx) => still.add(boxMesh(0.12, 0.1, 2.3, DARK_WOOD, cradleX + dx, 0.05, -14.9)));
+    [-14.1, -14.9, -15.7].forEach((z, i) => {
+      const c = cask(0.3, 0.7);
+      c.rotation.z = -Math.PI / 2;
+      c.position.set(cradleX, 0.4, z);
+      still.add(c);
+      [0.14, 0.56].forEach((dx) => [-1, 1].forEach((side) => still.add(boxMesh(0.1, 0.08, 0.08, DARK_WOOD, cradleX + dx, 0.14, z + side * 0.27))));
+      if (i === 1) {
+        // the tap, low on the end, and a bowl on the floor under it
+        const spigot = cylMesh(0.014, 0.016, 0.1, BRASS, cradleX + 0.74, 0.22, z, 8);
+        spigot.rotation.z = -Math.PI / 2;
+        still.add(spigot, cylMesh(0.008, 0.008, 0.05, BRASS, cradleX + 0.78, 0.19, z, 6), boxMesh(0.05, 0.012, 0.016, BRASS, cradleX + 0.74, 0.26, z));
+        const bowl = turned([[0.05, 0], [0.09, 0.02], [0.1, 0.07]], mat('#7a4a2a', { roughness: 0.4 }), 14);
+        bowl.position.set(cradleX + 0.82, 0, z);
+        still.add(bowl);
+        this.look(c, 'The ale', 'Three casks of the Dragon’s best, carried up for a party of fourteen by the guests themselves, with a song for each. The tap has not been dry since.', undefined, undefined, 3);
+      }
     });
-    this.colliders.push(box(-15.1, -14.6, 0.9, 2.0));
+    this.colliders.push(box(cradleX + 0.35, -14.9, 0.8, 2.4));
+    // one more stood on its end by the door, with the jug that goes down for it
+    const upright = cask(0.26, 0.7);
+    upright.position.set(-13.55, 0, -13.65);
+    upright.rotation.y = 0.4;
+    still.add(upright);
+    const jug1 = jug('#7a5a3a', 0.22);
+    jug1.position.set(-13.5, 0.7, -13.6);
+    still.add(jug1);
+    this.colliders.push(post(-13.55, -13.65, 0.28));
+    this.look(upright, 'The jug', 'Stone, chipped at the lip, and the only one allowed in the cellar. It makes the trip to the tap more often than Bilbo admits.', undefined, undefined, 2.5);
+    shadowed(still);
+    s.add(mergeByMaterial(still));
     const rack = new THREE.Group();
     for (let r = 0; r < 4; r++) {
-      rack.add(boxMesh(0.3, 0.025, 2.2, DARK_WOOD, 0, 0.35 + r * 0.32, 0));
-      for (let i = 0; i < 9; i++) {
+      rack.add(boxMesh(0.3, 0.025, 2.0, DARK_WOOD, 0, 0.35 + r * 0.32, 0));
+      for (let i = 0; i < 8; i++) {
         const b = bottle(0.26);
         b.rotation.x = Math.PI / 2;
-        b.position.set(0.02, 0.35 + r * 0.32 + 0.06, -1.0 + i * 0.25);
+        b.position.set(0.02, 0.35 + r * 0.32 + 0.06, -0.88 + i * 0.25);
         rack.add(b);
       }
     }
-    rack.add(boxMesh(0.3, 0.025, 2.2, DARK_WOOD, 0, 1.63, 0));
-    rack.position.set(-13 - T / 2 - 0.18, 0, -14.8);
+    rack.add(boxMesh(0.3, 0.025, 2.0, DARK_WOOD, 0, 1.63, 0));
+    rack.position.set(-13 - T / 2 - 0.18, 0, -15.2);
     s.add(rack);
-    this.colliders.push(box(-13.35, -14.8, 0.4, 2.3));
+    this.colliders.push(box(-13.35, -15.2, 0.4, 2.1));
     this.look(rack, 'Old Winyards', 'A strong red wine from the Southfarthing, laid down by his father. He has not opened one since the party, and he has not had a reason not to.', undefined, undefined, 3);
-    s.add(boxMesh(0.9, 0.04, 0.5, stone, wx, 0.8, -16.6 + T / 2 + 0.3));
-    const jug1 = jug('#7a5a3a', 0.22);
-    jug1.position.set(wx - 0.2, 0.82, -16.1);
-    s.add(jug1);
-    // the cold cellar: stone shelves of cheese and butter crocks, hams and a side of bacon from the hooks
+    s.add(boxMesh(0.9, 0.04, 0.5, stone, -14.3, 0.8, -16.6 + T / 2 + 0.3));
+    const jug2 = jug('#4a6a8a', 0.2);
+    jug2.position.set(-14.5, 0.82, -16.1);
+    s.add(jug2);
+    // the cold cellar: stone shelves either side, inside the walls, with wheels of cheese, crocks
+    // of butter and a pat or two; hams and a side of bacon from hooks
     const cx = -11.7;
-    [-13 - T / 2 - 0.3, -10.4 + T / 2 + 0.3].forEach((x, side) => {
+    const cold = new THREE.Group();
+    const butter = mat('#f1e3a8', { roughness: 0.7 });
+    [-13 + T / 2 + 0.3, -10.4 - T / 2 - 0.3].forEach((x, side) => {
       [0.5, 0.95].forEach((y, row) => {
-        s.add(boxMesh(0.55, 0.05, 3.0, stone, x, y, -14.8));
-        for (let i = 0; i < 5; i++) {
-          const z = -13.6 - i * 0.6;
-          if ((row + side + i) % 3 === 0) s.add(cylMesh(0.14, 0.14, 0.1, mat(i % 2 ? '#e9c76a' : '#d8b86a', { roughness: 0.8 }), x, y + 0.075, z, 18));
-          else if ((row + side + i) % 3 === 1) { const c = crock(0.2, 0.09); c.position.set(x, y + 0.025, z); s.add(c); }
-          else s.add(boxMesh(0.22, 0.1, 0.16, mat('#f1e3a8', { roughness: 0.7 }), x, y + 0.075, z));
+        cold.add(boxMesh(0.55, 0.05, 3.0, stone, x, y, -14.8));
+        for (let i = 0; i < 4; i++) {
+          const z = -13.65 - i * 0.75;
+          const k = (row + side + i) % 3;
+          if (k === 0) {
+            const big = cheeseWheel(0.16, 0.1, i % 2 ? '#d8a84a' : '#c89a3a', '#f0dc8a');
+            big.position.set(x, y + 0.025, z);
+            big.rotation.y = i * 0.9;
+            cold.add(big);
+            if (i % 2 === 0) { const small = cheeseWheel(0.1, 0.07, '#e0b860', '#f4e4a0'); small.position.set(x, y + 0.125, z); small.rotation.y = 1.2; cold.add(small); }
+          } else if (k === 1) {
+            const c = crock(0.22, 0.1);
+            c.position.set(x, y + 0.025, z);
+            cold.add(c);
+          } else {
+            cold.add(boxMesh(0.24, 0.1, 0.17, butter, x, y + 0.075, z), boxMesh(0.2, 0.08, 0.14, butter, x + 0.02, y + 0.165, z + 0.01));
+          }
         }
       });
       this.colliders.push(box(x, -14.8, 0.6, 3.1));
     });
-    [-13.8, -14.6, -15.4].forEach((z, i) => {
-      s.add(cylMesh(0.004, 0.004, 0.22, IRON, cx - 0.75, 1.6, z, 4));
-      const ham = sphereMesh(0.11, mat(i === 1 ? '#8a5a4a' : '#6a3a2e', { roughness: 0.9 }), cx - 0.75, 1.38, z, 10);
-      ham.scale.set(0.8, 1.35, i === 1 ? 0.45 : 0.8);
-      s.add(ham);
+    // the hooks are over the edge of the west shelf, where a hobbit walks past them and not into them
+    [-14.3, -15.1, -15.9].forEach((z, i) => {
+      cold.add(cylMesh(0.006, 0.006, 0.26, IRON, cx - 0.32, 1.85, z, 4));
+      if (i === 1) {
+        // the side of bacon: a flat slab on a string
+        const side = boxMesh(0.14, 0.4, 0.06, mat('#8a4a3e', { roughness: 0.95 }), cx - 0.32, 1.55, z);
+        cold.add(side, boxMesh(0.05, 0.41, 0.07, mat('#c9a888', { roughness: 1 }), cx - 0.32 + 0.05, 1.55, z));
+      } else {
+        const ham = hamJoint(0.4);
+        ham.position.set(cx - 0.32, 1.78, z);
+        cold.add(ham);
+      }
     });
-    this.look(s.children[s.children.length - 1], 'The cold cellar', 'Cheese keeps, butter keeps, and the ham keeps until a dwarf named Bombur looks at it.', undefined, undefined, 3);
+    shadowed(cold);
+    s.add(mergeByMaterial(cold));
+    this.look(cold, 'The cold cellar', 'Cheese keeps, butter keeps, and the ham keeps until a dwarf named Bombur looks at it.', undefined, undefined, 3);
     [[-14.3, -14.8], [-11.7, -14.8]].forEach(([x, z]) => {
-      const light = new THREE.PointLight('#ffb860', 0.9, 5, 2);
-      light.position.set(x, 1.3, z);
-      s.add(light);
+      this.fill('#ffb860', 0.9, 5, x, 1.3, z);
       const ln = lantern();
       ln.position.set(x, 1.55, z);
       s.add(ln);
@@ -1587,7 +1792,8 @@ export class Den implements World {
 
   /**
    * The smoking room, built for The Hobbit: the fire Bilbo sat beside the morning after the
-   * dwarves, with a wizard at his shoulder and a contract on the table.
+   * dwarves, with a wizard at his shoulder, tea for two, and a contract on the table that is
+   * a good deal longer than the table.
    */
   private smoking(): void {
     const s = this.scene;
@@ -1599,43 +1805,124 @@ export class Den implements World {
     s.add(this.smokingFire.group);
     this.colliders.push(box(cx, back + 0.3, 2.2, 1.1));
     this.look(fp, 'The smoking-room fire', 'Lit the morning after the dwarves, for a hobbit who had decided not to go anywhere, and left burning when he went.', undefined, undefined, 3.5);
+    // the mantel: the clock, a candle either side, as the parlour has
+    const mantelY = 1.645, mantelZ = back + T / 2 + 0.3 + 0.38;
+    s.add(boxMesh(2.3, 0.03, 0.22, DARK_WOOD, cx, 1.63, back + T / 2 + 0.3 + 0.33));
+    const clock = this.mantelClock();
+    clock.position.set(cx, mantelY, mantelZ);
+    s.add(clock);
+    this.look(clock, 'The other clock', 'It says a little after ten. It is right, which is more than can be said for the one in the parlour, and nobody consults it.', undefined, undefined, 3);
+    [cx - 0.7, cx + 0.7].forEach((x) => {
+      const c = candlestick();
+      c.position.set(x, mantelY, mantelZ);
+      s.add(c);
+      this.flames.push(c.getObjectByName('flame')!);
+    });
+    const mantelLight = new THREE.PointLight('#ffc070', 0.8, 4, 2);
+    mantelLight.position.set(cx, mantelY + 0.25, mantelZ + 0.5);
+    s.add(mantelLight);
     const rugMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.2), new THREE.MeshStandardMaterial({ map: parlourRug(), roughness: 1 }));
     rugMesh.rotation.x = -Math.PI / 2;
-    rugMesh.position.set(cx, 0.012, back + 2.0);
+    rugMesh.position.set(cx, 0.012, back + 1.9);
     rugMesh.receiveShadow = true;
     s.add(rugMesh);
+    // two chairs turned in to the fire and to each other, the table between them
+    const chairZ = back + 1.75;
     const chairA = armchair('#5a3a2a');
-    chairA.position.set(cx - 1.1, 0, back + 1.9);
-    chairA.rotation.y = 0.6;
+    chairA.position.set(cx - 1.15, 0, chairZ);
+    chairA.rotation.y = Math.PI - 0.75;
     const chairB = armchair('#3a4a5a');
-    chairB.position.set(cx + 1.1, 0, back + 1.9);
-    chairB.rotation.y = -0.6;
+    chairB.position.set(cx + 1.15, 0, chairZ);
+    chairB.rotation.y = Math.PI + 0.75;
     s.add(chairA, chairB);
-    this.colliders.push(box(cx - 1.1, back + 1.9, 0.85, 0.85), box(cx + 1.1, back + 1.9, 0.85, 0.85));
-    s.add(contactShadow(0.9, 0.9, cx - 1.1, back + 1.9), contactShadow(0.9, 0.9, cx + 1.1, back + 1.9));
+    this.colliders.push(box(cx - 1.15, chairZ, 0.85, 0.85), box(cx + 1.15, chairZ, 0.85, 0.85));
+    s.add(contactShadow(0.9, 0.9, cx - 1.15, chairZ), contactShadow(0.9, 0.9, cx + 1.15, chairZ));
     this.look(chairA, 'Bilbo’s chair by the fire', 'He sat here the morning after, with the house empty and the washing-up done, and thought about staying. The thought lasted until the contract.', undefined, undefined, 3);
     this.look(chairB, 'A chair for a wizard', 'Too small for him. He takes it anyway, and his knees come up to his beard.', undefined, undefined, 3);
+    // a grey cloak thrown over the back of the wizard's chair: a fold over the roll, the length
+    // of it down the back, and the hood bunched at one side
+    const grey = M.cloth('#8a8680');
+    const cloak = new THREE.Group();
+    cloak.add(boxMesh(0.5, 0.08, 0.26, grey, 0, 1.01, -0.26));
+    const fall = boxMesh(0.52, 0.52, 0.07, grey, 0, 0.74, -0.42);
+    fall.rotation.x = -0.12;
+    cloak.add(fall, boxMesh(0.56, 0.12, 0.09, grey, 0.02, 0.5, -0.46), sphereMesh(0.09, grey, 0.14, 0.98, -0.34, 10));
+    shadowed(cloak);
+    chairB.add(cloak);
+    this.look(cloak, 'A grey cloak', 'Left over the back of the chair, which means its owner is still in the house, or wants you to think so.', undefined, undefined, 2.6);
+    // a footstool before Bilbo's chair, toward the fire
+    const stool = footstool('#6a3a2a');
+    stool.position.set(cx - 1.15 + 0.4, 0, chairZ - 0.5);
+    stool.rotation.y = -0.75;
+    s.add(stool);
+    s.add(contactShadow(0.5, 0.4, cx - 0.75, chairZ - 0.5, 0.3));
+    this.colliders.push(box(cx - 0.75, chairZ - 0.5, 0.45, 0.4));
+    this.look(stool, 'A footstool', 'For feet, which hobbits take seriously. It was kicked over once, the morning he changed his mind, and it stayed over until the autumn.', undefined, undefined, 2.4);
+    // the tea table: the tray on one side, the contract on the other, running off the edge toward
+    // the door and curling on the floor
+    const tz = back + 1.75;
     const table = new THREE.Group();
-    table.add(cylMesh(0.3, 0.3, 0.03, this.oak, 0, 0.52, 0, 24));
-    table.add(turned([[0.05, 0], [0.09, 0.02], [0.04, 0.1], [0.06, 0.25], [0.035, 0.4], [0.05, 0.5]], this.oak, 14));
+    table.add(cylMesh(0.42, 0.42, 0.03, this.oak, 0, 0.52, 0, 28));
+    table.add(turned([[0.06, 0], [0.11, 0.02], [0.05, 0.1], [0.07, 0.25], [0.045, 0.4], [0.06, 0.5]], this.oak, 14));
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2;
-      const foot = boxMesh(0.24, 0.04, 0.05, this.oak, Math.cos(a) * 0.12, 0.02, Math.sin(a) * 0.12);
+      const foot = boxMesh(0.3, 0.04, 0.06, this.oak, Math.cos(a) * 0.15, 0.02, Math.sin(a) * 0.15);
       foot.rotation.y = -a;
       table.add(foot);
     }
-    const contract = boxMesh(0.22, 0.004, 0.6, mat('#e9dcbb', { roughness: 0.9 }), 0.02, 0.54, 0.02);
-    contract.rotation.y = 0.25;
-    table.add(contract);
-    const pp = pipe();
-    pp.position.set(-0.12, 0.54, -0.1);
-    pp.rotation.y = 1.2;
-    table.add(pp);
-    table.position.set(cx, 0, back + 2.9);
+    table.position.set(cx, 0, tz);
     shadowed(table);
     s.add(table);
-    this.colliders.push(post(cx, back + 2.9, 0.35));
+    s.add(contactShadow(0.9, 0.9, cx, tz, 0.3));
+    this.colliders.push(post(cx, tz, 0.46));
+    const tray = teaTray();
+    tray.position.set(cx - 0.15, 0.535, tz);
+    tray.rotation.y = 0.15;
+    s.add(tray);
+    this.look(tray, 'Tea for two', 'Two cups, one of them a good deal bigger than the other. The pot was filled at ten and has not been touched: the hobbit had a contract to read, and the wizard had a hobbit to watch.', undefined, undefined, 2.6);
+    const contract = new THREE.Group();
+    contract.add(this.contractRibbon(0.2, 0.34, 0.535, 0.3));
+    contract.position.set(cx, 0.537, tz);
+    contract.rotation.y = -0.42;
+    // the sheet starts at the table's rim in its own frame: slide it so its bend sits on the edge
+    contract.children[0].position.x = 0.42;
+    s.add(contract);
     this.look(contract, 'The contract', 'Long, and longer unrolled. Terms, provisions, what is owed and what is not, and a paragraph about funeral arrangements that he read twice.', undefined, undefined, 2.6);
+    const pp = pipe();
+    pp.position.set(cx + 0.1, 0.54, tz - 0.3);
+    pp.rotation.y = 1.9;
+    s.add(pp);
+    // the east wall, by the door: the sideboard with the decanter, two glasses and the pipes
+    const sx = -0.9 - T / 2 - 0.25, sz = -12.1;
+    const sb = sideboard(this.oak, 1.3);
+    sb.position.set(sx, 0, sz);
+    sb.rotation.y = -Math.PI / 2;
+    shadowed(sb);
+    s.add(sb);
+    s.add(contactShadow(0.5, 1.35, sx, sz, 0.4));
+    this.colliders.push(box(sx, sz, 0.5, 1.35));
+    const dec = decanter(0.24);
+    dec.position.set(sx, 0.86, sz - 0.3);
+    s.add(dec);
+    const glassM = new THREE.MeshStandardMaterial({ color: '#d8e0e4', roughness: 0.15, transparent: true, opacity: 0.55 });
+    [-0.08, 0.08].forEach((dz) => s.add(cylMesh(0.028, 0.022, 0.075, glassM, sx + 0.04, 0.8975, sz - 0.05 + dz, 12)));
+    const pipes = pipeStand();
+    pipes.position.set(sx, 0.86, sz + 0.35);
+    pipes.rotation.y = -Math.PI / 2;
+    s.add(pipes);
+    const sbCandle = candlestick();
+    sbCandle.position.set(sx - 0.05, 0.86, sz + 0.58);
+    s.add(sbCandle);
+    this.flames.push(sbCandle.getObjectByName('flame')!);
+    const sbLight = new THREE.PointLight('#ffc070', 0.9, 4, 2);
+    sbLight.position.set(sx - 0.3, 1.2, sz + 0.4);
+    s.add(sbLight);
+    this.look(sb, 'The sideboard', 'A decanter of the Old Winyards, two glasses, and the pipe rack. One pipe is a great deal longer than the others and did not come from the Shire.', undefined, undefined, 2.8);
+    const rugB = new THREE.Mesh(new THREE.CircleGeometry(0.7, 36), new THREE.MeshStandardMaterial({ map: braidedRug(['#3a4a5a', '#e4d6b4', '#5a3a2a', '#8a7a5a']), roughness: 1, transparent: true }));
+    rugB.rotation.x = -Math.PI / 2;
+    rugB.position.set(sx - 0.75, 0.012, sz);
+    rugB.receiveShadow = true;
+    s.add(rugB);
     const shelf = bookcase(this.oak, 1.2, 3, 1.3);
     shelf.position.set(-8 + T / 2 + 0.17, 0, back + 2.3);
     shelf.rotation.y = Math.PI / 2;
@@ -1656,9 +1943,7 @@ export class Den implements World {
       s.add(sc);
       this.flames.push(sc.getObjectByName('flame')!);
     });
-    const light = new THREE.PointLight('#ffc070', 1.4, 7, 2);
-    light.position.set(cx, 1.9, back + 2.2);
-    s.add(light);
+    this.fill('#ffc070', 1.4, 7, cx, 1.9, back + 2.2);
   }
 
   /** The west hall from the atrium past the study: a runner, a chest, and the guest room, the back room and the back door shut off it. */
@@ -1687,6 +1972,14 @@ export class Den implements World {
     const pic = framedPicture(0.34, 0.26, 'lane');
     pic.position.set(-24.4, 1.45, -7 + T / 2 + 0.02);
     s.add(pic);
+    // a lantern hung from the vault at the back door end, so the walk ends on light
+    s.add(cylMesh(0.006, 0.006, 0.22, IRON, -24.6, 1.95, -5.9, 4));
+    const ln = lantern();
+    ln.position.set(-24.6, 1.58, -5.9);
+    s.add(ln);
+    const fl = ln.getObjectByName('flame');
+    if (fl) this.flames.push(fl);
+    this.fill('#ffb860', 1.0, 5, -24.6, 1.5, -5.9);
   }
 
   private look(object: THREE.Object3D, name: string, line: string, act?: string, onUse?: () => void, reach?: number): void {

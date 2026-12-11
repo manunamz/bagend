@@ -115,17 +115,25 @@ const displace = (geo: THREE.PlaneGeometry, dip: (x: number, z: number) => numbe
   geo.rotateX(-Math.PI / 2);
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
-  const c = new THREE.Color();
+  const c = new THREE.Color(), earth = new THREE.Color('#8a7250'), rim = new THREE.Color().setHSL(0.13, 0.38, 0.33);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
     const y = heightAt(x, z);
     pos.setY(i, y - dip(x, z));
-    // lush on the terrace and the Hill, a drier gold in the far field, mud in the river bed
+    // the ground is the shade at the roots of the grass, not a lawn of its own: as dark as the
+    // foot of a blade, a touch yellower in the far field, so what shows between the blades reads
+    // as the gap between them. Only the lake shore and bed are lighter, sand and dry turf.
+    // Where the grass mask leaves the ground bare it keeps its own colour: packed earth along
+    // the lane, sand and a dry rim round the Water, both keyed as the mask is, by the lane strip
+    // and by height over the water level, never by the lie of the land elsewhere.
     const n = Math.sin(x * 0.7) * Math.cos(z * 0.6) * 0.5 + 0.5;
-    c.setHSL(0.27 - n * 0.03 + Math.min(0, y) * 0.004, 0.5, 0.26 + n * 0.08);
-    // the lake bed is sand, and the shore a lighter, drier green
-    if (y < LAKE.level + 0.12) c.setHSL(0.1, 0.35, 0.38);
-    else if (y < -3.55) c.setHSL(0.18, 0.4, 0.36);
+    const d = Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz);
+    c.setHSL(0.275 - n * 0.02 + Math.min(0, y) * 0.003, 0.55, 0.115 + n * 0.03);
+    const lane = ss(9.45, 9.7, z) * (1 - ss(11.9, 12.15, z));
+    if (lane > 0) c.lerp(earth, lane * (0.92 + n * 0.08));
+    const water = d <= 1.3 || (x < -20 && Math.abs(z - 47) < 3.5);
+    if (water && y < LAKE.level + 0.08) c.setHSL(0.1, 0.35, 0.38);
+    else if (water && y < LAKE.level + 0.45) c.lerp(rim, 1 - ss(LAKE.level + 0.3, LAKE.level + 0.45, y));
     colors[i * 3] = c.r;
     colors[i * 3 + 1] = c.g;
     colors[i * 3 + 2] = c.b;

@@ -138,15 +138,16 @@ for (let i = 0; i < 2; i++) { await page.keyboard.press('ArrowRight'); await wai
 await page.keyboard.press('Escape');
 await wait(1000);
 
-// 5. out of the door
+// 5. out of the door: it swings open on the garden itself, then you go through
 begin('door');
-await hook('teleport', 0, -2.6, Math.PI, 0);
-await demo('caption', 'The round green door', 'leads out to the garden');
+await hook('teleport', 0.4, -3.2, Math.PI + 0.15, 0);
+await demo('caption', 'The round green door', 'opens on the garden, and the garden on the hall');
+await hook('doorAjar', true);
+await wait(1400);
+await demo('pan', Math.PI - 0.1, 0.02, 1400);
 await page.keyboard.down('KeyW');
-await wait(900);
+await wait(700);
 await page.keyboard.up('KeyW');
-await page.keyboard.press('KeyE');
-await wait(400);
 await page.evaluate(() => { if (window.bagEnd.room === 'den') window.bagEnd.useDoor(); });
 await wait(1700);
 await demo('caption', '');

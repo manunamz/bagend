@@ -192,6 +192,8 @@ export class Garden implements World {
   private treeLight = new THREE.PointLight("#ffb766", 0, 18, 1.5);
   private trees = new Trees();
   private water: Water | null = null;
+  /** a still lake that stands in for the mirror while the garden is drawn through a window */
+  private stillWater: THREE.Mesh | null = null;
   private partyLanterns: THREE.Points | null = null;
   private night = false;
   private doorPivot = new THREE.Group();
@@ -295,11 +297,19 @@ export class Garden implements World {
       const u = this.water.material.uniforms;
       (u.sunColor.value as THREE.Color).copy(p.sun).multiplyScalar(this.night ? 0.35 : 0.9);
       (u.waterColor.value as THREE.Color).set(this.night ? '#1a2a44' : t === 'day' ? '#4e8fae' : '#4f879c');
+      if (this.stillWater) (this.stillWater.material as THREE.MeshStandardMaterial).color.copy(u.waterColor.value as THREE.Color);
     }
   }
 
   openDoor(): void { this.doorTarget = 1; }
   shutDoor(): void { this.doorTarget = 0; this.doorOpen = 0; this.doorPivot.rotation.y = 0; }
+
+  /** Through a window the lake's mirror would draw the whole garden again; a still lake stands in for it. */
+  seenThrough(on: boolean): void {
+    if (!this.water || !this.stillWater) return;
+    this.water.visible = !on;
+    this.stillWater.visible = on;
+  }
 
   update(dt: number, time: number, camera: THREE.PerspectiveCamera): void {
     const cam = camera.position;
@@ -538,7 +548,12 @@ export class Garden implements World {
     this.nightOnly.push(lampLight);
     this.look(door, 'The front door', 'Round, green, with a brass knob in the exact middle. Low on the left someone has scratched a mark in the new paint, and after dark it shows a faint blue.', 'go in', () => this.hooks.door(), 2.4);
     // the windows of the best rooms, each where its room is, lit from inside after dark
-    WINDOWS.forEach((x) => g.add(...this.roundWindow(x, 1.3, bayZ(x), 0.4, brickMat, frameM)));
+    WINDOWS.forEach((x) => {
+      const parts = this.roundWindow(x, 1.3, bayZ(x), 0.4, brickMat, frameM);
+      g.add(...parts);
+      // the pane, frame and bars go when the garden is seen from inside, since the hole has its own
+      this.seenThroughHide.push(...parts.slice(0, 4));
+    });
     // pots either side of the door, hydrangeas along the foot of the wall, ivy up it
     [[-1.3, 0.25, '#c8302a'], [1.4, 0.3, '#e8a0b0'], [-2.6, 0.2, '#c8302a']].forEach(([x, z, c]) => {
       const p = pot(0.16, c as string);
@@ -684,10 +699,12 @@ export class Garden implements World {
 
     // the lane along the bottom of the garden, packed earth
     const lane: number[] = [], lidx: number[] = [];
-    for (let i = 0; i <= 60; i++) {
-      const x = -60 + (i / 60) * 120;
+    // in half-metre steps, so it follows the ground instead of the ground showing through it
+    const steps = 240;
+    for (let i = 0; i <= steps; i++) {
+      const x = -60 + (i / steps) * 120;
       [9.9, 11.7].forEach((z) => lane.push(x, groundAt(x, z) + 0.04, z));
-      if (i < 60) {
+      if (i < steps) {
         const a = i * 2;
         lidx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
       }
@@ -864,18 +881,25 @@ export class Garden implements World {
       const p = pot(0.14, seed % 2 ? '#c8302a' : '#e8a0b0');
       p.position.set(x + 0.95, 0, ROW_FACE + 0.35);
       g.add(p);
-      // turf shoulders either end, so the cut in the mound rounds off instead of stopping dead
-      [x - w / 2 - 0.3, x + w / 2 + 0.3].forEach((sx) => {
-        const shoulder = new THREE.Mesh(shadeTurf(new THREE.SphereGeometry(1.0, 16, 10), '#6a9636', '#2b4a18'), turfMaterial());
-        shoulder.position.set(sx, 1.25, ROW_FACE - 1.1);
-        shoulder.scale.set(0.9, 1.0, 1.3);
-        g.add(shoulder);
+      // a clump of clipped bushes at either end, grown tall against the corner of the cut, so
+      // the end of the front is hidden in leaves and the mound rounds off instead of stopping dead
+      [-1, 1].forEach((end) => {
+        const sx = x + end * (w / 2 + 0.55);
+        const front = bush(1.2, '#2f6a22', 360);
+        front.position.set(sx, 0, ROW_FACE - 0.15);
+        front.scale.set(1, 1.5, 1.25);
+        const back = bush(1.0, '#2f6a22', 220);
+        back.position.set(sx, 0.1, ROW_FACE - 1.05);
+        back.scale.set(1.05, 1.4, 1.1);
+        // the end of the front, behind the leaves, is the dark of the bush's heart
+        const shade = boxMesh(0.06, 2.5, 1.7, mat('#17300f', { roughness: 1 }), x + end * (w / 2 + 0.05), 1.25, ROW_FACE - 0.8);
+        g.add(front, back, shade);
       });
       const y = groundAt(x, ROW_FACE + 0.4);
       g.position.y = y;
       shadowed(g);
       this.scene.add(g);
-      this.colliders.push(box(x, ROW_FACE - depth / 2, w, depth + 0.2), post(x - 1.9, ROW_FACE + 0.5, 0.5), post(x - w / 2 - 0.3, ROW_FACE - 0.6, 1.0), post(x + w / 2 + 0.3, ROW_FACE - 0.6, 1.0));
+      this.colliders.push(box(x, ROW_FACE - depth / 2, w, depth + 0.2), post(x - 1.9, ROW_FACE + 0.5, 0.5), post(x - w / 2 - 0.55, ROW_FACE - 0.6, 1.3), post(x + w / 2 + 0.55, ROW_FACE - 0.6, 1.3));
       this.look(door, name, line, undefined, undefined, 4);
       // the chimney on the mound behind, smoking
       const chimney = new THREE.Group();
@@ -1034,6 +1058,12 @@ export class Garden implements World {
       this.water.position.set(LAKE.x, level, LAKE.z);
       this.water.raycast = () => {};
       s.add(this.water);
+      this.stillWater = new THREE.Mesh(lakeGeo, new THREE.MeshStandardMaterial({ color: '#4f879c', roughness: 0.2, metalness: 0.1 }));
+      this.stillWater.rotation.x = -Math.PI / 2;
+      this.stillWater.position.set(LAKE.x, level, LAKE.z);
+      this.stillWater.raycast = () => {};
+      this.stillWater.visible = false;
+      s.add(this.stillWater);
     }
     // the stream that leaves it to the west
     const streamGeo = new THREE.PlaneGeometry(64, 4.6);
@@ -1054,17 +1084,30 @@ export class Garden implements World {
     mill.add(boxMesh(4.7, 0.16, 4.3, DARK_WOOD, 0, 3.05, 0));
     for (let i = -2; i <= 2; i++) mill.add(boxMesh(0.14, 2.6, 0.14, DARK_WOOD, i * 1.0, 4.3, 2.08), boxMesh(0.14, 2.6, 0.14, DARK_WOOD, i * 1.0, 4.3, -2.08));
     [-2.15, 2.15].forEach((ex) => mill.add(boxMesh(0.14, 2.6, 0.14, DARK_WOOD, ex, 4.3, 0)));
+    // the roof: two thick slopes that stand out past the walls on every side, boards filling the
+    // gables under them, and a ridge beam over the join
     const roofMat = mat('#7a5c44', { roughness: 1, emissive: '#3a2a1c', emissiveIntensity: 0.45 });
-    const roof = new THREE.Mesh(gableRoof(5.4, 5.0, 2.0), roofMat);
-    roof.position.y = 5.6;
-    mill.add(roof);
-    mill.add(boxMesh(0.2, 0.2, 5.5, DARK_WOOD, 0, 7.6, 0));
+    const roofY = 5.6, rise = 2.0, halfW = 2.25 + 0.6, halfL = 2.05 + 0.55;
+    const pitch = Math.atan2(rise, halfW), run = Math.hypot(halfW, rise);
+    [-1, 1].forEach((sx) => {
+      const slope = boxMesh(run + 0.14, 0.18, halfL * 2, roofMat, (sx * halfW) / 2, roofY + rise / 2, 0);
+      slope.rotation.z = -sx * pitch;
+      mill.add(slope);
+    });
+    mill.add(boxMesh(0.4, 0.24, halfL * 2 + 0.1, DARK_WOOD, 0, roofY + rise + 0.04, 0));
+    const gable = new THREE.BufferGeometry();
+    gable.setAttribute('position', new THREE.Float32BufferAttribute([-2.25, 0, 2.05, 2.25, 0, 2.05, 0, rise, 2.05, 2.25, 0, -2.05, -2.25, 0, -2.05, 0, rise, -2.05], 3));
+    gable.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 1, 1, 0, 0, 2, 0, 1, 1], 2));
+    gable.computeVertexNormals();
+    const gables = new THREE.Mesh(gable, boards);
+    gables.position.y = roofY;
+    mill.add(gables);
     const glow = new THREE.MeshStandardMaterial({ color: '#4a3a20', emissive: '#ffb347', emissiveIntensity: 0.3, roughness: 0.4 });
     this.windows.push(glow);
     [[-1.2, 4.4], [1.2, 4.4], [0, 1.8]].forEach(([wx, wy]) => mill.add(boxMesh(0.7, 0.8, 0.06, glow, wx, wy, 1.95), boxMesh(0.82, 0.92, 0.05, DARK_WOOD, wx, wy, 1.94)));
     mill.add(boxMesh(1.0, 1.7, 0.1, DARK_WOOD, -1.9, 0.85, -0.8).rotateY(Math.PI / 2));
     mill.add(boxMesh(1.1, 1.6, 0.1, DARK_WOOD, -2.12, 0.8, 0.9), boxMesh(0.06, 0.06, 0.04, BRASS, -2.17, 0.8, 1.2));
-    const wheelR = 2.4;
+    const wheelR = 2.7;
     const wheel = new THREE.Group();
     [-0.3, 0.3].forEach((wz) => {
       const rim = new THREE.Mesh(new THREE.TorusGeometry(wheelR, 0.09, 8, 28), DARK_WOOD);
@@ -1076,13 +1119,14 @@ export class Garden implements World {
       const spoke = boxMesh(0.09, wheelR * 2, 0.09, DARK_WOOD, 0, 0, 0);
       spoke.rotation.z = a;
       wheel.add(spoke);
-      const paddle = boxMesh(0.5, 0.26, 0.7, DARK_WOOD, Math.cos(a) * wheelR, Math.sin(a) * wheelR, 0);
+      const paddle = boxMesh(0.6, 0.32, 0.85, boards, Math.cos(a) * wheelR, Math.sin(a) * wheelR, 0);
       paddle.rotation.z = a;
       wheel.add(paddle);
     }
     wheel.add(cylMesh(0.14, 0.14, 1.4, DARK_WOOD, 0, 0, 0, 10).rotateX(Math.PI / 2));
     wheel.position.set(0, 1.35, 2.6);
-    // the wheel turns, so it stays out of the merge
+    // the wheel turns as one piece, so it is merged on its own and kept out of the mill's merge
+    mergeByMaterial(wheel);
     wheel.traverse((o) => (o.name = 'wheel'));
     mill.add(wheel);
     mill.add(boxMesh(0.2, 0.2, 1.0, DARK_WOOD, 0, 1.35, 1.95));

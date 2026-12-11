@@ -196,6 +196,86 @@ export const rug = (colors = ['#7a2e22', '#b8864a', '#4e3a2a', '#9a4030']): THRE
     grain(ctx, w, h, 4000, 0.1, 2);
   }, 1);
 
+const hexToRgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+const rgbToHex = (r: number, g: number, b: number): string => '#' + [r, g, b].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+/** The colour t of the way from a to b. */
+const mix = (a: string, b: string, t: number): string => {
+  const [ar, ag, ab] = hexToRgb(a), [br, bg, bb] = hexToRgb(b);
+  return rgbToHex(ar + (br - ar) * t, ag + (bg - ag) * t, ab + (bb - ab) * t);
+};
+/** A colour made lighter (k above 1) or darker (k below 1). */
+const shade = (hex: string, k: number): string => {
+  const [r, g, b] = hexToRgb(hex);
+  return rgbToHex(r * k, g * k, b * k);
+};
+
+/**
+ * A braided rag rug: thirty-odd narrow rings of plaited cloth, each ring two tones of one colour
+ * laid in short slanting dashes as a plait is, the colours worn toward brick, moss and cream, and
+ * the outer edge going a little in and out as a rug sewn by hand does.
+ */
+export const braidedRug = (colors = ['#7a2e22', '#b8864a', '#4e3a2a', '#9a4030']): THREE.CanvasTexture =>
+  canvasTexture(512, 512, (ctx, w, h) => {
+    const r = localRnd(colors.join('').length * 7 + 19);
+    ctx.clearRect(0, 0, w, h);
+    const cx = w / 2, cy = h / 2, R = w / 2 - 8, rw = 8;
+    // the hand-sewn outline, wobbling a few pixels round the circle, is the clip for all the rings
+    const edge = (a: number) => R + Math.sin(a * 3 + 0.7) * 2.5 + Math.sin(a * 7 + 2.1) * 1.5 + Math.sin(a * 11) * 1;
+    ctx.beginPath();
+    for (let i = 0; i <= 120; i++) {
+      const a = (i / 120) * Math.PI * 2, e = edge(a);
+      if (i === 0) ctx.moveTo(cx + Math.cos(a) * e, cy + Math.sin(a) * e); else ctx.lineTo(cx + Math.cos(a) * e, cy + Math.sin(a) * e);
+    }
+    ctx.closePath();
+    ctx.save();
+    ctx.clip();
+    const worn = (c: string) => mix(c, '#8c7a62', 0.28);
+    const rings = Math.ceil((R + 4) / rw);
+    ctx.lineCap = 'butt';
+    for (let k = 0; k < rings; k++) {
+      // the plait wobbles a touch so the rings do not sit as drawn with compasses
+      const rad = (k + 0.5) * rw + (r() - 0.5) * 1.2;
+      const base = shade(worn(colors[k % colors.length]), 0.94 + r() * 0.12);
+      const dark = shade(base, 0.72), light = shade(base, 1.14);
+      ctx.setLineDash([]);
+      ctx.strokeStyle = dark;
+      ctx.lineWidth = rw + 0.6;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+      // the strands: round-ended dashes of the colour over the dark, staggered ring to ring,
+      // so each ring reads as a run of plaited loops rather than a row of bricks
+      const dash = rw * 1.1, gap = rw * 0.75;
+      ctx.lineCap = 'round';
+      ctx.setLineDash([dash, gap]);
+      ctx.lineDashOffset = k * (dash + gap) * 0.37 + r() * 4;
+      ctx.strokeStyle = base;
+      ctx.lineWidth = rw * 0.74;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+      // a catch of light on the top of each loop
+      ctx.strokeStyle = light;
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = rw * 0.26;
+      ctx.beginPath(); ctx.arc(cx, cy, rad - rw * 0.16, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.lineCap = 'butt';
+    }
+    ctx.setLineDash([]);
+    // the centre, where the plait starts as a tight coil
+    ctx.fillStyle = shade(worn(colors[0]), 0.8);
+    ctx.beginPath(); ctx.arc(cx, cy, rw * 0.6, 0, Math.PI * 2); ctx.fill();
+    // a soft fall of light across the whole, the wear of feet in the middle, and the cloth's nap
+    const wear = ctx.createRadialGradient(cx, cy, R * 0.1, cx, cy, R);
+    wear.addColorStop(0, 'rgba(255,240,210,0.10)');
+    wear.addColorStop(0.7, 'rgba(0,0,0,0)');
+    wear.addColorStop(1, 'rgba(40,20,10,0.16)');
+    ctx.fillStyle = wear;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    ctx.globalCompositeOperation = 'source-atop';
+    grain(ctx, w, h, 9000, 0.07, 2);
+    grain(ctx, w, h, 3000, 0.05, 1);
+    ctx.globalCompositeOperation = 'source-over';
+  }, 1);
+
 /** The spines of a row of books, with a gilt line or two. */
 export const bookRow = (): THREE.CanvasTexture =>
   canvasTexture(512, 128, (ctx, w, h) => {
@@ -374,26 +454,249 @@ export const signboard = (text: string, bg = '#e9dcbb', ink = '#3a2a1a', font = 
     lines.forEach((l, i) => ctx.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * 48));
   }, 1);
 
-/** What you see through the study window: sky, the far hills and the Party Tree. */
+/**
+ * What you see through the front windows, painted as a parlour watercolour: the lawn falling
+ * away under the sill, the flagstone steps down to the gate in the hedge, the lane, the Party
+ * Field with its tree, the Water, and the far hills going pale under the sky. The three colours
+ * are the sky, the near grass and the horizon; everything else is mixed from them, so the view
+ * dims and cools with the hour.
+ */
 export const windowView = (sky: string, hill: string, far: string): THREE.CanvasTexture =>
-  canvasTexture(256, 256, (ctx, w, h) => {
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, sky);
-    g.addColorStop(0.6, far);
-    ctx.fillStyle = g;
+  canvasTexture(384, 384, (ctx, w, h) => {
+    const r = localRnd(41);
+    const lum = (c: string) => { const [a, b, d] = hexToRgb(c); return (a * 0.3 + b * 0.59 + d * 0.11) / 255; };
+    // how much daylight there is: the night palette hands over a near-black grass
+    const k = Math.min(1, lum(hill) / lum('#5d8a3a'));
+    const night = 1 - k;
+    // a daytime colour as it looks in this light: darker and bluer as the day goes
+    const lit = (c: string) => mix(shade(c, 0.3 + 0.7 * k), far, night * 0.4);
+    const X = (f: number) => f * w, Y = (f: number) => f * h;
+    const blob = (x: number, y: number, rx: number, ry: number, c: string, a = 1) => {
+      ctx.globalAlpha = a;
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    };
+    // the sky, going warm toward the horizon, with a few soft clouds
+    const skyG = ctx.createLinearGradient(0, 0, 0, Y(0.46));
+    skyG.addColorStop(0, sky);
+    skyG.addColorStop(0.55, mix(sky, far, 0.45));
+    skyG.addColorStop(1, far);
+    ctx.fillStyle = skyG;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = hill;
+    for (let i = 0; i < 5; i++) {
+      const x = X(0.1 + r() * 0.8), y = Y(0.08 + r() * 0.24), rx = X(0.1 + r() * 0.12);
+      const cg = ctx.createRadialGradient(x, y, 0, x, y, rx);
+      cg.addColorStop(0, `rgba(255,250,240,${0.18 * k + 0.03})`);
+      cg.addColorStop(1, 'rgba(255,250,240,0)');
+      ctx.fillStyle = cg;
+      ctx.fillRect(x - rx, y - rx, rx * 2, rx * 2);
+    }
+    if (night > 0.5) {
+      // the moon, and its halo
+      const mg = ctx.createRadialGradient(X(0.68), Y(0.16), 0, X(0.68), Y(0.16), X(0.09));
+      mg.addColorStop(0, 'rgba(230,230,210,0.5)');
+      mg.addColorStop(1, 'rgba(230,230,210,0)');
+      ctx.fillStyle = mg;
+      ctx.fillRect(X(0.5), Y(0.02), X(0.4), Y(0.3));
+      blob(X(0.68), Y(0.16), X(0.022), X(0.022), '#e6e4cc', 0.9);
+    }
+    // the far hills, two ridges fading into the haze
+    const ridge = (y0: number, amp: number, c: string, phase: number) => {
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.moveTo(0, Y(y0));
+      for (let x = 0; x <= w; x += 12) ctx.lineTo(x, Y(y0) + Math.sin(x * 0.02 + phase) * amp + Math.sin(x * 0.045 + phase * 2) * amp * 0.4);
+      ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+      ctx.fill();
+    };
+    ridge(0.405, Y(0.02), mix(lit('#8c9c84'), far, 0.6), 1.3);
+    ridge(0.44, Y(0.014), mix(lit('#7a9460'), far, 0.38), 3.1);
+    // the Water, a pale band catching the sky, with a few flat strokes of light on it
+    const water = mix(mix(sky, far, 0.5), '#ffffff', 0.12 * k);
+    ctx.fillStyle = water;
+    ctx.fillRect(0, Y(0.468), w, Y(0.04));
+    ctx.strokeStyle = `rgba(255,255,255,${0.25 * k + 0.05})`;
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 7; i++) {
+      const y = Y(0.472 + r() * 0.032), x = X(r() * 0.9);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + X(0.05 + r() * 0.1), y); ctx.stroke();
+    }
+    // the Party Field between the Water and the lane, and the orchard rows beyond the tree
+    const field = ctx.createLinearGradient(0, Y(0.5), 0, Y(0.58));
+    field.addColorStop(0, mix(lit('#7aa050'), far, 0.25));
+    field.addColorStop(1, lit('#6a9444'));
+    ctx.fillStyle = field;
     ctx.beginPath();
-    ctx.moveTo(0, h * 0.62);
-    ctx.bezierCurveTo(w * 0.3, h * 0.5, w * 0.6, h * 0.7, w, h * 0.58);
-    ctx.lineTo(w, h);
-    ctx.lineTo(0, h);
+    ctx.moveTo(0, Y(0.5));
+    for (let x = 0; x <= w; x += 16) ctx.lineTo(x, Y(0.5) + Math.sin(x * 0.03) * Y(0.006));
+    ctx.lineTo(w, Y(0.6)); ctx.lineTo(0, Y(0.6)); ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    for (let i = 0; i < 6; i++) blob(X(0.62 + i * 0.07), Y(0.515 + (i % 2) * 0.01), X(0.022), Y(0.016), lit('#4e7c36'), 0.8);
+    // the Party Tree: a broad crown of blobs over a short trunk, lit from the side
+    ctx.fillStyle = lit('#5a3f28');
+    ctx.fillRect(X(0.33) - 3, Y(0.445), 7, Y(0.09));
+    const crown = lit('#3f6b2a'), crownLight = lit('#5c8c3c');
+    for (let i = 0; i < 14; i++) {
+      const a = r() * Math.PI * 2, d = r() * X(0.075);
+      const x = X(0.33) + Math.cos(a) * d, y = Y(0.41) + Math.sin(a) * d * 0.7;
+      blob(x, y, X(0.045 + r() * 0.03), X(0.035 + r() * 0.02), r() < 0.35 ? crownLight : crown, 0.92);
+    }
+    // the lane, a pale curve below the field, and the hedge along it with the gate in the middle
+    ctx.fillStyle = lit('#c4ac80');
     ctx.beginPath();
-    ctx.arc(w * 0.62, h * 0.55, 18, 0, Math.PI * 2);
+    ctx.moveTo(0, Y(0.575));
+    ctx.quadraticCurveTo(X(0.5), Y(0.56), w, Y(0.578));
+    ctx.lineTo(w, Y(0.605)); ctx.quadraticCurveTo(X(0.5), Y(0.59), 0, Y(0.603)); ctx.closePath();
     ctx.fill();
-    ctx.fillRect(w * 0.615, h * 0.55, 3, 20);
+    const hedge = lit('#3a6a2c'), hedgeLight = lit('#558a3a');
+    for (let x = -10; x < w + 10; x += 14) {
+      if (x > X(0.5) && x < X(0.62)) continue;
+      blob(x, Y(0.615) + r() * 4, 13, Y(0.03) + r() * 3, r() < 0.4 ? hedgeLight : hedge, 0.95);
+    }
+    ctx.fillStyle = lit('#2e5424');
+    ctx.fillRect(0, Y(0.63), w, Y(0.012));
+    // the gate: two posts and five pickets, pale timber
+    const gatePost = lit('#8a7452'), picket = lit('#b09a70');
+    ctx.fillStyle = gatePost;
+    ctx.fillRect(X(0.5) - 2, Y(0.585), 4, Y(0.058));
+    ctx.fillRect(X(0.62) - 2, Y(0.585), 4, Y(0.058));
+    ctx.fillStyle = picket;
+    for (let i = 0; i < 5; i++) ctx.fillRect(X(0.515 + i * 0.022), Y(0.596), 2.5, Y(0.045));
+    ctx.fillRect(X(0.505), Y(0.604), X(0.11), 1.5);
+    ctx.fillRect(X(0.505), Y(0.625), X(0.11), 1.5);
+    // the lawn falling away from the sill: lighter where it is nearest and the sun catches it
+    const lawn = ctx.createLinearGradient(0, Y(0.64), 0, h);
+    lawn.addColorStop(0, shade(hill, 0.84));
+    lawn.addColorStop(0.5, hill);
+    lawn.addColorStop(1, shade(hill, 1.1));
+    ctx.fillStyle = lawn;
+    ctx.fillRect(0, Y(0.64), w, Y(0.36));
+    // the slope's soft sweeps, as a brush would leave them
+    for (let i = 0; i < 12; i++) {
+      const y = Y(0.66 + r() * 0.33), x = X(r() * 0.8);
+      ctx.strokeStyle = r() < 0.5 ? 'rgba(255,255,200,0.04)' : 'rgba(0,30,0,0.045)';
+      ctx.lineWidth = 10 + r() * 14;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + X(0.15), y - 4, x + X(0.3), y + 3); ctx.stroke();
+    }
+    // the flagstone steps from under the window down to the gate
+    const stone = lit('#9c9684'), moss = lit('#6f8a4a');
+    for (let i = 0; i < 8; i++) {
+      const t = i / 7;
+      const y = Y(1.0 - 0.05 - t * 0.33), x = X(0.5 + t * 0.06) + (r() - 0.5) * 6;
+      const rx = X(0.1 - t * 0.065), ry = Y(0.022 - t * 0.013);
+      blob(x, y + ry * 0.6, rx * 1.05, ry * 1.1, moss, 0.6);
+      blob(x, y, rx, ry, shade(stone, 0.92 + r() * 0.14));
+      blob(x - rx * 0.2, y - ry * 0.25, rx * 0.5, ry * 0.35, '#ffffff', 0.12 * k);
+    }
+    // the beds either side of the steps: hydrangeas and a few bright heads, as the front has
+    const bed = (x: number, y: number, c: string, n: number) => {
+      for (let i = 0; i < n; i++) blob(x + (r() - 0.5) * X(0.12), y + (r() - 0.5) * Y(0.06), X(0.025 + r() * 0.02), Y(0.02 + r() * 0.015), r() < 0.6 ? lit('#4a7a34') : c, 0.9);
+    };
+    bed(X(0.18), Y(0.8), lit('#8aa0d8'), 10);
+    bed(X(0.82), Y(0.78), lit('#d88aa0'), 10);
+    bed(X(0.3), Y(0.92), lit('#c8c060'), 6);
+    bed(X(0.72), Y(0.95), lit('#d8a0b0'), 6);
+    // the haze over the distance, and the tooth of the paper
+    const haze = ctx.createLinearGradient(0, Y(0.38), 0, Y(0.56));
+    haze.addColorStop(0, mix(far, sky, 0.3) + '55');
+    haze.addColorStop(1, far + '00');
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, Y(0.36), w, Y(0.22));
+    for (let i = 0; i < 4000; i++) {
+      const v = Math.floor(r() * 255);
+      ctx.fillStyle = `rgba(${v},${v},${v},0.035)`;
+      ctx.fillRect(r() * w, r() * h, 2, 2);
+    }
+  }, 1);
+
+/**
+ * The contract on the smoking-room table: a long sheet of close script in an unreadable hand,
+ * a few paragraphs, a red wax seal and a signature line near the foot. The writing is scribble,
+ * not words, so it says nothing to anyone who leans in.
+ */
+export const contractSheet = (): THREE.CanvasTexture =>
+  canvasTexture(256, 704, (ctx, w, h) => {
+    const r = localRnd(97);
+    ctx.fillStyle = '#e7d9b4';
+    ctx.fillRect(0, 0, w, h);
+    const edge = ctx.createRadialGradient(w / 2, h / 2, w * 0.4, w / 2, h / 2, h * 0.62);
+    edge.addColorStop(0, 'rgba(120,80,30,0)');
+    edge.addColorStop(1, 'rgba(120,80,30,0.3)');
+    ctx.fillStyle = edge;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 14; i++) {
+      ctx.fillStyle = `rgba(140,100,50,${0.05 + r() * 0.08})`;
+      ctx.beginPath(); ctx.ellipse(r() * w, r() * h, 4 + r() * 10, 3 + r() * 6, r() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+    // a scribbled line of script: small loops and strokes along a baseline, as a hand running on
+    const scribble = (x0: number, x1: number, y: number, size: number, alpha: number, width: number) => {
+      ctx.strokeStyle = `rgba(50,34,22,${alpha})`;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      let x = x0;
+      ctx.moveTo(x, y);
+      while (x < x1) {
+        const step = 2 + r() * 3;
+        const rise = r() < 0.18 ? size * (1.2 + r()) : size * r();
+        ctx.quadraticCurveTo(x + step * 0.5, y - rise, x + step, y + (r() - 0.6) * size * 0.4);
+        x += step;
+        if (r() < 0.12) { x += 3 + r() * 3; ctx.moveTo(x, y); }
+      }
+      ctx.stroke();
+    };
+    // the heading, larger and centred, with a rule under it
+    scribble(w * 0.3, w * 0.7, 40, 6, 0.75, 1.6);
+    ctx.strokeStyle = 'rgba(50,34,22,0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(w * 0.25, 48); ctx.lineTo(w * 0.75, 48); ctx.stroke();
+    // the body: close lines in paragraphs, the first line of each set in, the last cut short
+    let y = 68, lineInPara = 0, paraLen = 6 + Math.floor(r() * 6);
+    while (y < h - 110) {
+      const first = lineInPara === 0, last = lineInPara === paraLen - 1;
+      const x0 = 24 + (first ? 14 : 0) + r() * 2;
+      const x1 = last ? w * (0.4 + r() * 0.45) : w - 24 - r() * 6;
+      scribble(x0, x1, y, 3.2, 0.5 + r() * 0.15, 1.1);
+      y += 9;
+      lineInPara++;
+      if (lineInPara >= paraLen) { lineInPara = 0; paraLen = 5 + Math.floor(r() * 7); y += 7; }
+    }
+    // the terms close with a line for the burglar's name, and a flourish over it
+    const sy = h - 62;
+    ctx.strokeStyle = 'rgba(50,34,22,0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(30, sy); ctx.lineTo(w * 0.58, sy); ctx.stroke();
+    scribble(34, w * 0.5, sy - 4, 9, 0.7, 1.5);
+    scribble(30, w * 0.4, sy + 14, 2.5, 0.45, 0.9);
+    // the wax seal: a red disc with a rim, an impression, and a crack of light on it
+    const sx = w * 0.78, sealY = h - 58, sr = 22;
+    ctx.fillStyle = 'rgba(60,20,10,0.25)';
+    ctx.beginPath(); ctx.arc(sx + 2, sealY + 3, sr, 0, Math.PI * 2); ctx.fill();
+    const wax = ctx.createRadialGradient(sx - 6, sealY - 6, 2, sx, sealY, sr);
+    wax.addColorStop(0, '#b03a2c');
+    wax.addColorStop(0.7, '#8a2418');
+    wax.addColorStop(1, '#5e180e');
+    ctx.fillStyle = wax;
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const a = (i / 40) * Math.PI * 2, e = sr + Math.sin(a * 5) * 1.2 + Math.sin(a * 9 + 1) * 0.8;
+      if (i === 0) ctx.moveTo(sx + Math.cos(a) * e, sealY + Math.sin(a) * e); else ctx.lineTo(sx + Math.cos(a) * e, sealY + Math.sin(a) * e);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(40,10,5,0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(sx, sealY, sr * 0.72, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      ctx.beginPath(); ctx.moveTo(sx, sealY); ctx.lineTo(sx + Math.cos(a) * sr * 0.55, sealY + Math.sin(a) * sr * 0.55); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255,200,180,0.35)';
+    ctx.beginPath(); ctx.arc(sx, sealY, sr * 0.86, Math.PI * 1.1, Math.PI * 1.6); ctx.stroke();
+    grain(ctx, w, h, 3000, 0.05, 2);
   }, 1);
 
 /** Flagstones: big irregular grey slabs with moss in the joints, for the path to the door. */

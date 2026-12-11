@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 import { BRASS, DARK_WOOD, IRON, OAK, boxMesh, candle, cylMesh, mat, mergeByMaterial, place, shadowed, slab, sphereMesh } from '../build';
 import { M } from '../materials';
@@ -123,7 +124,8 @@ export const chairWithHeart = (wood: THREE.Material = M.paleOak(), cushion: THRE
 export const armchair = (color: string): THREE.Group => {
   const g = new THREE.Group();
   const cloth = M.cloth(color);
-  const dark = mat(new THREE.Color(color).multiplyScalar(0.62).getStyle(), { roughness: 1 });
+  const dark = mat(new THREE.Color(color).multiplyScalar(0.45).getStyle(), { roughness: 1 });
+  const piping = mat(new THREE.Color(color).multiplyScalar(1.45).getStyle(), { roughness: 1 });
   // the deck and its skirt
   g.add(boxMesh(0.66, 0.24, 0.6, cloth, 0, 0.22, 0.02));
   g.add(boxMesh(0.68, 0.07, 0.62, dark, 0, 0.11, 0.02));
@@ -132,15 +134,34 @@ export const armchair = (color: string): THREE.Group => {
     foot.position.set(x, 0, z);
     g.add(foot);
   });
-  const seat = cushion(0.5, 0.13, 0.5, cloth, dark, 0.3);
+  const seat = cushion(0.5, 0.13, 0.5, cloth, piping, 0.3);
   seat.position.set(0, 0.335, 0.08);
   g.add(seat);
-  // the back leans, its top rolled, buttoned in two rows
+  // the back leans, its top rolled; the front is pulled in where the buttons are, in three rows,
+  // and piped down both edges where the wings meet it
   const back = new THREE.Group();
-  back.add(boxMesh(0.56, 0.6, 0.16, cloth, 0, 0.3, 0));
+  back.add(boxMesh(0.56, 0.6, 0.13, cloth, 0, 0.3, -0.015));
+  // the front of the back is a padded sheet over the box: it folds back to the box at its
+  // edges and is pulled in at each button, so the buttons sit in real dimples
+  const sheet = new THREE.PlaneGeometry(0.54, 0.58, 22, 24);
+  const sp = sheet.getAttribute('position') as THREE.BufferAttribute;
+  const spots: [number, number][] = [[-0.15, -0.1], [0, -0.1], [0.15, -0.1], [-0.075, 0.03], [0.075, 0.03], [-0.15, 0.16], [0, 0.16], [0.15, 0.16]];
+  for (let i = 0; i < sp.count; i++) {
+    const x = sp.getX(i), y = sp.getY(i);
+    const edge = Math.min(0.27 - Math.abs(x), 0.29 - Math.abs(y));
+    const t = Math.max(0, Math.min(1, 1 - edge / 0.05));
+    const fold = 0.031 * t * t * (3 - 2 * t);
+    let k = 0;
+    for (const [sx, sy] of spots) k += Math.exp(-((x - sx) ** 2 + (y - sy) ** 2) / 0.0011);
+    sp.setZ(i, -fold - Math.min(1, k) * 0.028);
+  }
+  sheet.computeVertexNormals();
+  const front = new THREE.Mesh(sheet, cloth);
+  front.position.set(0, 0.3, 0.081);
+  back.add(front);
+  spots.forEach(([sx, sy]) => back.add(sphereMesh(0.012, dark, sx, 0.3 + sy, 0.081 - 0.024, 8)));
+  [-1, 1].forEach((s) => back.add(cylMesh(0.007, 0.007, 0.58, piping, s * 0.272, 0.3, 0.078, 6)));
   back.add(cylMesh(0.085, 0.085, 0.56, cloth, 0, 0.6, 0, 12).rotateZ(Math.PI / 2));
-  for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) back.add(sphereMesh(0.014, dark, -0.15 + c * 0.15, 0.22 + r * 0.2, 0.076, 8));
-  for (let c = 0; c < 2; c++) back.add(sphereMesh(0.014, dark, -0.075 + c * 0.15, 0.32, 0.076, 8));
   back.position.set(0, 0.32, -0.2);
   back.rotation.x = -0.14;
   g.add(back);
@@ -347,7 +368,7 @@ export const dresser = (wood: THREE.Material): THREE.Group => {
     g.add(boxMesh(1.54, 0.03, 0.24, wood, 0, y, -0.11));
     g.add(cylMesh(0.008, 0.008, 1.54, DARK_WOOD, 0, y + 0.05, -0.05, 6).rotateZ(Math.PI / 2));
     if (row === 0) {
-      [-0.42, -0.14, 0.14, 0.42].forEach((x, i) => standPlate(rims[(i * 2) % rims.length], 0.11, x, y));
+      [-0.42, -0.14, 0.14, 0.42].forEach((x, i) => standPlate(rims[(i * 2) % rims.length], i === 2 ? 0.095 : 0.11, x, y));
       const j = jug('#4a6a8a', 0.2);
       j.position.set(-0.68, y + 0.015, -0.1);
       g.add(j);
@@ -355,9 +376,13 @@ export const dresser = (wood: THREE.Material): THREE.Group => {
       bowl.position.set(0.68, y + 0.015, -0.1);
       g.add(bowl);
     } else if (row === 1) {
-      [-0.6, -0.3, 0, 0.3, 0.6].forEach((x, i) => standPlate(rims[(i + 3) % rims.length], 0.09, x, y));
+      [-0.64, -0.35, -0.06, 0.23, 0.52].forEach((x, i) => standPlate(rims[(i + 3) % rims.length], i % 3 === 1 ? 0.105 : 0.085, x, y));
+      const j = jug('#3f6a3a', 0.15);
+      j.position.set(0.71, y + 0.015, -0.1);
+      j.rotation.y = -0.4;
+      g.add(j);
     } else {
-      [-0.625, -0.375, -0.125, 0.125, 0.375, 0.625].forEach((x, i) => standPlate(rims[(i + 1) % rims.length], 0.072, x, y));
+      [-0.625, -0.375, -0.125, 0.125, 0.375, 0.625].forEach((x, i) => standPlate(rims[(i + 1) % rims.length], i % 3 === 2 ? 0.085 : 0.07, x, y));
       // cups hung by their handles from the shelf above the middle row
       [-0.45, -0.15, 0.15, 0.45].forEach((x) => {
         g.add(cylMesh(0.002, 0.002, 0.02, BRASS, x, y - 0.025, -0.03, 4));
@@ -465,10 +490,11 @@ export const fireplace = (brickMat: THREE.Material): THREE.Group => {
   g.add(boxMesh(2.32, 0.012, 0.5, DARK_WOOD, 0, 1.575, 0.09));
   [-0.95, 0.95].forEach((x) => g.add(boxMesh(0.12, 0.2, 0.2, OAK, x, 1.35, 0.3)));
   [-1.0, -0.5, 0.5, 1.0].forEach((x) => g.add(pegEnd(x, 1.51, 0.341)));
-  // the chimney breast: ochre plaster with a timber beam across the top
-  g.add(slab(2.0, 0.6, 0.6, plaster, 0, 1.9, 0));
-  g.add(boxMesh(2.2, 0.12, 0.16, OAK, 0, 2.24, 0.27));
-  [-0.95, 0.95].forEach((x) => g.add(boxMesh(0.1, 0.6, 0.06, OAK, x, 1.9, 0.3)));
+  // the chimney breast: ochre plaster with a timber beam across the top, set back from the
+  // front of the shelf so a clock and candles can stand on it
+  g.add(slab(2.0, 0.6, 0.4, plaster, 0, 1.9, -0.1));
+  g.add(boxMesh(2.2, 0.12, 0.16, OAK, 0, 2.24, 0.07));
+  [-0.95, 0.95].forEach((x) => g.add(boxMesh(0.1, 0.6, 0.06, OAK, x, 1.9, 0.1)));
   // the hearth stone and a brass fender
   g.add(slab(2.2, 0.04, 0.9, mat('#6a6058', { roughness: 1 }), 0, 0.03, 0.7));
   const fender = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.015, 8, 24, Math.PI), BRASS);
