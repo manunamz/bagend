@@ -78,3 +78,35 @@ test('settings are kept between visits', async ({ page }) => {
   await page.waitForFunction(() => !!window.bagEnd);
   await expect(page.locator('[data-light="golden"]')).toHaveClass(/on/);
 });
+
+test('on a phone a left thumb walks, the rim hurries, the right stick looks, and a tap sits', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'phone', 'touch only');
+  await page.click('#go');
+  const cdp = await context.newCDPSession(page);
+  const touch = (type: string, touchPoints: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints } as never);
+  const h = page.viewportSize()!.height;
+  const z0 = await page.evaluate(() => (window.bagEnd as unknown as { player: { position: { z: number } } }).player.position.z);
+  await touch('touchStart', [{ x: 80, y: h - 250, id: 1 }]);
+  await touch('touchMove', [{ x: 80, y: h - 340, id: 1 }]);
+  await expect(page.locator('#stick')).toHaveClass(/hurry/);
+  await page.waitForFunction((z0) => (window.bagEnd as unknown as { player: { position: { z: number } } }).player.position.z < z0 - 0.2, z0, { timeout: 60_000 });
+  await touch('touchEnd', []);
+  await expect(page.locator('#stick')).not.toHaveClass(/held/);
+
+  // the right stick turns the head while it is held
+  const yaw0 = await page.evaluate(() => (window.bagEnd as unknown as { player: { yaw: number } }).player.yaw);
+  await touch('touchStart', [{ x: 300, y: h - 90, id: 3 }]);
+  await touch('touchMove', [{ x: 360, y: h - 90, id: 3 }]);
+  await expect(page.locator('#look-stick')).toHaveClass(/held/);
+  await page.waitForFunction((y0) => (window.bagEnd as unknown as { player: { yaw: number } }).player.yaw < y0 - 0.2, yaw0, { timeout: 60_000 });
+  await page.screenshot({ path: 'test-results/two-sticks.png' });
+  await touch('touchEnd', []);
+  await expect(page.locator('#look-stick')).not.toHaveClass(/held/);
+
+  const n = await page.evaluate(() => { window.bagEnd.teleport(-22.5, -2.7, Math.PI, -0.6); return window.bagEnd.frames; });
+  await page.waitForFunction((n) => window.bagEnd.frames > n + 1, n, { timeout: 60_000 });
+  await expect(page.locator('#look-name')).toHaveText('Bilbo’s chair');
+  await touch('touchStart', [{ x: 300, y: 400, id: 2 }]);
+  await touch('touchEnd', []);
+  await expect(page.locator('#reader')).toBeVisible({ timeout: 60_000 });
+});
