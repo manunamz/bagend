@@ -30,12 +30,12 @@ Then open http://localhost:5520. `yarn demo` builds and serves the same thing on
 
 | action | desktop | mobile |
 |---|---|---|
-| walk | WASD / arrow keys (Shift hurries) | left joystick |
-| look | mouse (click the view to take it, Esc to let go) | drag anywhere |
-| use what you look at: sit, open the door | `E` or click | the use button |
+| walk | WASD / arrow keys (Shift hurries) | a thumb on the left third of the screen sets the stick down there; push it to the rim to hurry |
+| look | mouse (click the view to take it, Esc to let go) | the right stick: a thumb on the right of the screen sets it down there |
+| use what you look at: sit, open the door | `E` or click | a quick tap on the right, or the use button |
 | turn the pages at the desk | `←` `→` | tap the edges, or swipe |
-| stand up | `Esc` | the menu button |
-| blow a smoke ring on the bench | `E` | the puff button |
+| stand up | `Esc` | the stand button |
+| blow a smoke ring on the bench | `E` | tap, or the puff button |
 | mute | `M` | 🔇 button |
 | menu | `Tab` | ☰ button |
 
