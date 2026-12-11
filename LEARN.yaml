@@ -99,3 +99,9 @@ learn:
     kind: code
     by: agent
     date: 2026-12-10
+  # the tune
+  - name: The Ash Grove (Llwyn Onn)
+    what: the Welsh air, in print since 1802 and out of copyright, which the flute plays over the drone; our own setting and rendering, no recording
+    kind: music
+    by: person
+    date: 2026-12-10

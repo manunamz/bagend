@@ -159,6 +159,54 @@ export class Audio {
     }
   }
 
+  /** The dragon coming over the field: a low growl that rises as it comes and breaks as it goes. */
+  roar(): void {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.05;
+    const len = 2.8;
+    const buf = ctx.createBuffer(1, ctx.sampleRate * len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < d.length; i++) {
+      last = (last + 0.03 * (Math.random() * 2 - 1)) / 1.03;
+      d[i] = Math.max(-1, Math.min(1, last * 12));
+    }
+    const breath = ctx.createBufferSource();
+    breath.buffer = buf;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = 2.2;
+    band.frequency.setValueAtTime(90, t);
+    band.frequency.exponentialRampToValueAtTime(300, t + 1.5);
+    band.frequency.exponentialRampToValueAtTime(70, t + 2.7);
+    const bg = ctx.createGain();
+    bg.gain.setValueAtTime(0.0001, t);
+    bg.gain.exponentialRampToValueAtTime(0.5, t + 0.45);
+    bg.gain.setValueAtTime(0.5, t + 1.7);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t + 2.8);
+    breath.connect(band).connect(bg).connect(this.master!);
+    breath.start(t);
+    // the growl under the breath: two saws a hair apart through a low filter
+    [46, 47.3].forEach((hz) => {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(hz, t);
+      o.frequency.linearRampToValueAtTime(hz * 1.7, t + 1.5);
+      o.frequency.linearRampToValueAtTime(hz * 0.8, t + 2.7);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 240;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.11, t + 0.5);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 2.8);
+      o.connect(lp).connect(g).connect(this.master!);
+      o.start(t);
+      o.stop(t + 2.9);
+    });
+  }
+
   /** A firework going off: a thump, then a fizz of sparks. */
   boom(): void {
     if (!this.ctx || this.muted) return;
@@ -199,11 +247,18 @@ export class Audio {
     this.music.gain.value = 0;
     this.music.connect(this.master!);
     this.music.gain.setTargetAtTime(0.07, ctx.currentTime + 1, 4);
-    const eighth = 0.27;
-    // [midi note, length in eighths]; 0 is a rest
-    const A: [number, number][] = [[69, 2], [71, 1], [69, 2], [66, 1], [62, 3], [64, 1], [66, 2], [67, 2], [69, 1], [71, 2], [69, 1], [66, 6], [69, 2], [71, 1], [74, 2], [71, 1], [69, 2], [66, 1], [64, 3], [62, 2], [64, 1], [66, 2], [64, 1], [62, 6]];
-    const B: [number, number][] = [[74, 2], [73, 1], [71, 2], [69, 1], [71, 3], [69, 1], [66, 2], [67, 2], [66, 1], [64, 2], [66, 1], [69, 6], [66, 2], [67, 1], [69, 2], [71, 1], [69, 2], [66, 1], [64, 3], [62, 2], [64, 1], [66, 2], [64, 1], [62, 6]];
-    const chords = [[50, 57], [50, 57], [55, 62], [50, 57], [47, 54], [45, 52], [50, 57], [50, 57]];
+    // The Ash Grove, the Welsh air (Llwyn Onn, in print since 1802 and long out of copyright),
+    // set in G in three-four for a wooden flute over a drone, with a harp picking the chord under
+    // each bar. [midi note, length in eighths]; 0 is a rest. The first bar of each strain is the
+    // pickup: a rest and the one note that leads in.
+    const eighth = 0.3;
+    const A1: [number, number][] = [[0, 4], [62, 2], [67, 2], [71, 2], [74, 2], [74, 2], [72, 2], [71, 2], [69, 2], [71, 2], [72, 2], [71, 4], [62, 2]];
+    const A2: [number, number][] = [[67, 2], [71, 2], [74, 2], [76, 2], [74, 2], [72, 2], [71, 2], [72, 2], [69, 2], [67, 6]];
+    const B: [number, number][] = [[0, 4], [74, 2], [79, 2], [78, 2], [76, 2], [74, 4], [71, 2], [72, 2], [71, 2], [69, 2], [71, 4], [62, 2]];
+    const G = [43, 50], D = [50, 57], C = [48, 55], Em = [52, 59];
+    const chordsA1 = [G, G, G, D, G];
+    const chordsA2 = [G, C, D, G];
+    const chordsB = [G, Em, D, C, D];
     const hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
     const note = (m: number, t0: number, len: number, gain = 0.5) => {
       const g = ctx.createGain();
@@ -239,18 +294,41 @@ export class Audio {
       o.type = 'sine';
       o.frequency.value = hz(m);
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.8);
-      g.gain.setValueAtTime(0.16, t0 + len - 0.8);
+      g.gain.exponentialRampToValueAtTime(0.14, t0 + 0.8);
+      g.gain.setValueAtTime(0.14, t0 + len - 0.8);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
       o.connect(g).connect(this.music!);
       o.start(t0);
       o.stop(t0 + len + 0.05);
     };
+    // a plucked string: a sine with a touch of its octave, struck and let ring
+    const pluck = (m: number, t0: number, gain = 0.22) => {
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(gain, t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.9);
+      [[1, 1], [2, 0.3]].forEach(([mul, amp]) => {
+        const o = ctx.createOscillator();
+        const og = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.value = hz(m) * mul;
+        og.gain.value = amp;
+        o.connect(og).connect(g);
+        o.start(t0);
+        o.stop(t0 + 1);
+      });
+      g.connect(this.music!);
+    };
     const phrase = (notes: [number, number][], t0: number, bars: number[][]): number => {
       let t = t0;
       let bar = 0, inBar = 0;
       for (const [m, len] of notes) {
-        if (inBar === 0) bars[bar]?.forEach((c) => drone(c, t, eighth * 6 + 0.2));
+        if (inBar === 0) {
+          const c = bars[bar] ?? bars[bars.length - 1];
+          c.forEach((d) => drone(d, t, eighth * 6 + 0.2));
+          // the harp lilts root, fifth, octave on the three beats, but not under the pickup bar
+          if (notes[0][0] !== 0 || bar > 0) [c[0] + 12, c[1] + 12, c[0] + 24].forEach((pm, i) => pluck(pm, t + i * eighth * 2, i === 0 ? 0.26 : 0.18));
+        }
         if (m) note(m, t, len * eighth);
         t += len * eighth;
         inBar += len;
@@ -261,9 +339,13 @@ export class Audio {
     const round = () => {
       if (!this.ctx) return;
       let t = ctx.currentTime + 0.1;
-      t = phrase(A, t, chords);
-      t = phrase(B, t, chords);
-      t = phrase(A, t, chords);
+      // the air as it is sung: the first strain twice, the rise, and the first strain's close
+      t = phrase(A1, t, chordsA1);
+      t = phrase(A2, t, chordsA2);
+      t = phrase(A1, t, chordsA1);
+      t = phrase(A2, t, chordsA2);
+      t = phrase(B, t, chordsB);
+      t = phrase(A2, t, chordsA2);
       const wait = (t - ctx.currentTime + 14 + Math.random() * 10) * 1000;
       this.musicTimer = window.setTimeout(round, wait);
     };

@@ -11,6 +11,7 @@ import { Hud } from './ui/hud';
 import { Reader } from './ui/reader';
 import { Den } from './world/den/den';
 import { Garden } from './world/garden/garden';
+import { groundAt } from './world/garden/terrain';
 import { TimeOfDay, World } from './world/types';
 
 // Bag End. The page opens on the garden path looking at the round door; from there you go in to
@@ -155,12 +156,13 @@ let seatedOn: 'desk' | 'bench' | null = null;
 let busy = false;
 
 const say = (t: string, ms?: number) => hud.say(t, ms);
-const den = new Den({ door: () => goThrough('garden'), sit: () => sit('desk'), say });
+const den = new Den({ door: () => goThrough('garden'), sit: () => sit('desk'), say }, lite);
 const garden = new Garden({ door: () => goThrough('den'), sit: () => sit('bench'), say }, lite ? 0.45 : 1);
 const worlds: Record<Room, World> = { den, garden };
 for (const w of Object.values(worlds)) if (w.doorView) w.doorView.material = portalMat;
 if (liveWindows) den.windowViews.forEach((v) => { v.material = portalMat; });
 garden.onFirework = () => audio.boom();
+garden.onDragon = () => audio.roar();
 garden.onTreesPlanted = () => { if (room === 'garden') interact.setWorld(garden.scene, garden.interactables); };
 // the trees come from a three-megabyte library, fetched once the page is up
 setTimeout(() => garden.plantTrees().catch((e) => console.warn('no trees', e)), 400);
@@ -204,7 +206,7 @@ const goThrough = (to: Room) => {
       fade.classList.remove('on');
       busy = false;
       if (to === 'garden') say(settings.light === 'night' ? 'The Hill at night. Fireflies over the beds, lanterns in the Party Tree.' : 'The garden. Sit on the bench, or follow the path down to the gate.');
-      else say('Home again. The parlour is on the left, the library on the right, and the passage goes on into the Hill.');
+      else say('Home again. The parlour is on the left, the oak hall goes on into the Hill, and the study is at the far end of the west hall.');
     }, 650);
   }, 1350);
 };
@@ -392,8 +394,11 @@ const frame = () => {
   if (!playing) {
     // the title view: the door from the path, drifting a little
     // a slow push up the path toward the door
-    titleCamera.position.set(-2.4 + Math.sin(time * 0.08) * 0.6, 1.45 + Math.sin(time * 0.1) * 0.06, 9.0 - Math.sin(time * 0.05) * 1.4);
-    titleCamera.lookAt(0, 1.2, -0.3);
+    // from the lane below the gate, a hobbit's eye above the ground, looking up the steps at the door
+    // the menu card sits on the right, so the door and the steps are framed to the left of it
+    const tx = -2.2 + Math.sin(time * 0.08) * 0.5, tz = 10.4 - Math.sin(time * 0.05) * 0.9;
+    titleCamera.position.set(tx, groundAt(tx, tz) + 1.5 + Math.sin(time * 0.1) * 0.05, tz);
+    titleCamera.lookAt(1.8, 0.9, -0.3);
     garden.update(dt, time, titleCamera);
     garden.updateExtra(dt, time);
     draw(garden.scene, titleCamera);
@@ -409,7 +414,7 @@ const frame = () => {
   world.update(dt, time, camera);
   if (room === 'garden') garden.updateExtra(dt, time);
   if (!seatedOn && !menuOpen) hud.setLook(interact.update(camera));
-  if (portalOn || windowsInView()) drawPortal(worlds[room === 'den' ? 'garden' : 'den'], dt);
+  if (portalOn || (windowsInView() && frames % 2 === 0)) drawPortal(worlds[room === 'den' ? 'garden' : 'den'], dt * (portalOn ? 1 : 2));
   draw(world.scene, camera);
 };
 frame();
@@ -421,6 +426,8 @@ const hook = {
   player, enter, sit, stand, applyLight, closeMenu, openMenu, camera, interact, renderer,
   useDoor() { goThrough(room === 'den' ? 'garden' : 'den'); },
   /** holds both doors open with the other side showing through, or shuts them, without going through */
+  /** the current world, for the walkability check in scripts/walk.mjs */
+  get world() { return worlds[room]; },
   doorAjar(open: boolean) {
     for (const w of Object.values(worlds)) (open ? w.openDoor : w.shutDoor)?.call(w);
     portalOn = open;

@@ -51,15 +51,26 @@ void main() {
 
 export class Fire {
   readonly group = new THREE.Group();
-  readonly light: THREE.PointLight;
+  /**
+   * The fire's light: one spotlight from the grate, tipped up a little so it takes in the breast
+   * and the mantel above as well as the room in front, with shadows if asked, so the chairs and the
+   * table throw long ones across the floor. One light rather than a point light's six faces, and
+   * it stays on its own side of the wall behind the grate, which a point light would shine through.
+   */
+  readonly spot: THREE.SpotLight;
   private materials: THREE.ShaderMaterial[] = [];
   private embers: THREE.Points;
   private emberPos: Float32Array;
   private emberLife: Float32Array;
   private coals: THREE.MeshStandardMaterial;
   private strength: number;
+  private seed = Math.random() * 100;
 
-  constructor(width = 0.55, height = 0.52, strength = 9) {
+  /**
+   * @param strength the light's candela at the grate
+   * @param shadowMap the side of the spot's shadow map; 0 for a fire that throws no shadows
+   */
+  constructor(width = 0.55, height = 0.52, strength = 9, shadowMap = 1024) {
     this.strength = strength;
     for (let i = 0; i < 3; i++) {
       const m = new THREE.ShaderMaterial({
@@ -98,9 +109,20 @@ export class Fire {
       end.translateZ(len / 2 + 0.001);
       this.group.add(end);
     });
-    this.light = new THREE.PointLight('#ff9a3c', strength, 9, 2);
-    this.light.position.set(0, 0.4, 0.25);
-    this.group.add(this.light);
+    // the most orange light in the house: the fire is the warmest thing in any room it is in
+    this.spot = new THREE.SpotLight('#ff8c30', strength, 8, 1.25, 0.5, 2);
+    this.spot.position.set(0, 0.55, 0.24);
+    this.spot.target.position.set(0, 1.6, 4.5);
+    this.group.add(this.spot, this.spot.target);
+    if (shadowMap > 0) {
+      this.spot.castShadow = true;
+      this.spot.shadow.mapSize.set(shadowMap, shadowMap);
+      this.spot.shadow.bias = -0.0025;
+      this.spot.shadow.normalBias = 0.035;
+      this.spot.shadow.camera.near = 0.15;
+      this.spot.shadow.camera.far = 8;
+      this.spot.shadow.needsUpdate = true;
+    }
 
     const n = 36;
     this.emberPos = new Float32Array(n * 3);
@@ -120,10 +142,28 @@ export class Fire {
     this.emberLife[i] = life;
   }
 
+  /**
+   * Whether the fire is near enough for its shadows to be seen, and which frame this is: a near
+   * fire redraws its shadow map every third frame (the flicker is slow enough for that), a far fire
+   * keeps the map it last drew. Drawing the map is where a shadow light's cost is.
+   */
+  near(distance: number, frame = 0): void {
+    if (!this.spot.castShadow) return;
+    this.spot.shadow.autoUpdate = false;
+    if (distance < 8 && frame % 3 === 0) this.spot.shadow.needsUpdate = true;
+  }
+
   update(dt: number, time: number): void {
     this.materials.forEach((m) => (m.uniforms.uTime.value = time));
-    const flicker = 0.85 + Math.sin(time * 9.1) * 0.06 + Math.sin(time * 23.7) * 0.05 + Math.sin(time * 3.3) * 0.04;
-    this.light.intensity = this.strength * flicker;
+    const t = time + this.seed;
+    const flicker = 0.85 + Math.sin(t * 9.1) * 0.06 + Math.sin(t * 23.7) * 0.05 + Math.sin(t * 3.3) * 0.04;
+    this.spot.intensity = this.strength * (flicker + Math.sin(t * 17.3) * 0.03);
+    // the flames lean and the light with them: a small wander of both lights, so the firelight moves on the wood
+    const wx = Math.sin(t * 2.7) * 0.05 + Math.sin(t * 7.1) * 0.025;
+    const wy = Math.sin(t * 4.3 + 1) * 0.03 + Math.sin(t * 11.7) * 0.015;
+    const wz = Math.sin(t * 3.1 + 2) * 0.03;
+    this.spot.position.set(wx, 0.55 + wy, 0.24 + wz);
+    this.spot.target.position.set(wx * 3, 1.6 + wy * 2, 4.5);
     this.coals.emissiveIntensity = 1.3 + Math.sin(time * 2.1) * 0.25 + Math.sin(time * 7.3) * 0.15;
     for (let i = 0; i < this.emberLife.length; i++) {
       this.emberLife[i] += dt * (0.35 + (i % 5) * 0.08);

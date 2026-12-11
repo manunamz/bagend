@@ -411,6 +411,17 @@ export const dresser = (wood: THREE.Material): THREE.Group => {
   return mergeByMaterial(g);
 };
 
+const coverMats = new Map<string, THREE.Material>();
+/** The cloth of a book's cover, one material per colour, so a shelf of books merges into a draw per colour. */
+const cover = (color: string): THREE.Material => {
+  let m = coverMats.get(color);
+  if (!m) {
+    m = mat(color, { roughness: 0.8 });
+    coverMats.set(color, m);
+  }
+  return m;
+};
+
 /** A bookcase of real books: every book its own block, leaning and stacked, with page edges. */
 export const bookcase = (wood: THREE.Material, width = 1.1, shelves = 4, height = 1.6): THREE.Group => {
   const g = new THREE.Group();
@@ -432,7 +443,7 @@ export const bookcase = (wood: THREE.Material, width = 1.1, shelves = 4, height 
       if (Math.random() < 0.12 && x < width / 2 - 0.3) {
         // a little stack lying on its side
         for (let k = 0; k < 3; k++) {
-          const book = boxMesh(d, w, 0.16, mat(colors[Math.floor(Math.random() * colors.length)], { roughness: 0.8 }), x + d / 2, y + 0.013 + k * w, 0.02);
+          const book = boxMesh(d, w, 0.16, cover(colors[Math.floor(Math.random() * colors.length)]), x + d / 2, y + 0.013 + k * w, 0.02);
           book.rotation.y = (Math.random() - 0.5) * 0.2;
           g.add(book);
         }
@@ -440,7 +451,7 @@ export const bookcase = (wood: THREE.Material, width = 1.1, shelves = 4, height 
         continue;
       }
       const book = new THREE.Group();
-      book.add(boxMesh(w, h, d, mat(colors[Math.floor(Math.random() * colors.length)], { roughness: 0.8 }), 0, h / 2, 0));
+      book.add(boxMesh(w, h, d, cover(colors[Math.floor(Math.random() * colors.length)]), 0, h / 2, 0));
       book.add(boxMesh(w * 0.7, h * 0.92, d * 0.9, pages, 0, h / 2, 0.03));
       if (Math.random() < 0.5) book.add(boxMesh(w + 0.002, 0.004, d * 0.6, BRASS, 0, h * 0.8, 0));
       book.position.set(x + w / 2, y + 0.013, 0.01);
@@ -569,7 +580,7 @@ export const ironChandelier = (count = 8): THREE.Group => {
     g.add(chain);
   }
   g.add(cylMesh(0.01, 0.01, 0.3, IRON, 0, 0.75, 0, 6));
-  return g;
+  return mergeByMaterial(g);
 };
 
 /** The hall table: turned legs on an H-stretcher, a drawer, a bowl of apples and the day's letters. The top is at 0.80. */
@@ -655,21 +666,24 @@ export const coatPegs = (wood: THREE.Material): THREE.Group => {
 
 /** A round window set into a thick wall: brick reveal, oak frame, muntins and a deep sill with a pot. Faces +z (into the room). */
 export const roundWindow = (brickMat: THREE.Material, glass: THREE.Material, r = 0.4): THREE.Group => {
+  // the window sits in the deep splayed embrasure the shell builds round it, on that embrasure's
+  // wide sill: here only the oak frame in the wall's face, the pane, and a pot on the sill
   const g = new THREE.Group();
-  const reveal = new THREE.Mesh(new THREE.TorusGeometry(r + 0.08, 0.09, 8, 36), brickMat);
-  g.add(reveal);
-  const frame = new THREE.Mesh(new THREE.TorusGeometry(r, 0.035, 8, 36), OAK);
-  frame.position.z = 0.05;
+  void brickMat;
+  const frame = new THREE.Mesh(new THREE.TorusGeometry(r + 0.045, 0.06, 10, 48), OAK);
+  frame.position.z = 0.01;
   g.add(frame);
+  const inner = new THREE.Mesh(new THREE.TorusGeometry(r, 0.03, 8, 40), OAK);
+  inner.position.z = 0.04;
+  g.add(inner);
   g.add(boxMesh(r * 2, 0.03, 0.03, OAK, 0, 0, 0.05), boxMesh(0.03, r * 2, 0.03, OAK, 0, 0, 0.05));
   const pane = new THREE.Mesh(new THREE.CircleGeometry(r, 32), glass);
   pane.position.z = -0.02;
   g.add(pane);
-  g.add(boxMesh(r * 2.4, 0.06, 0.34, OAK, 0, -r - 0.07, 0.1));
   const pot = turned([[0.04, 0], [0.055, 0.08], [0.06, 0.1]], mat('#b86a40', { roughness: 0.9 }), 12);
-  pot.position.set(r * 0.6, -r - 0.04, 0.12);
+  pot.position.set(r * 0.75, -r - 0.12, 0.16);
   g.add(pot);
-  for (let i = 0; i < 4; i++) g.add(sphereMesh(0.03, mat(i % 2 ? '#c8302a' : '#3a7a2a'), r * 0.6 + (i - 1.5) * 0.03, -r + 0.1 + (i % 2) * 0.03, 0.12, 8));
+  for (let i = 0; i < 4; i++) g.add(sphereMesh(0.03, mat(i % 2 ? '#c8302a' : '#3a7a2a'), r * 0.75 + (i - 1.5) * 0.03, -r + 0.02 + (i % 2) * 0.03, 0.16, 8));
   shadowed(g, false, true);
   return g;
 };
@@ -683,7 +697,7 @@ export const bookStackDetailed = (n: number): THREE.Group => {
   for (let i = 0; i < n; i++) {
     const h = 0.03 + Math.random() * 0.025, w = 0.16 + Math.random() * 0.06, d = 0.22 + Math.random() * 0.06;
     const b = new THREE.Group();
-    b.add(boxMesh(w, h, d, mat(colors[i % colors.length], { roughness: 0.8 }), 0, h / 2, 0));
+    b.add(boxMesh(w, h, d, cover(colors[i % colors.length]), 0, h / 2, 0));
     b.add(boxMesh(w * 0.95, h * 0.8, d * 0.92, pages, 0.012, h / 2, 0));
     b.position.set((Math.random() - 0.5) * 0.03, y, (Math.random() - 0.5) * 0.03);
     b.rotation.y = (Math.random() - 0.5) * 0.4;

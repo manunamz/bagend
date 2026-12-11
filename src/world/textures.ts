@@ -1152,6 +1152,61 @@ export const pinnateLeaf = (color = '#2f6a22', vein = '#86b85a'): THREE.CanvasTe
     leaflet(w / 2, 22, 0, 12);
   });
 
+/**
+ * A fern frond: a midrib with pairs of leaflets up it, each a tapered oval leaning toward the
+ * tip, short at the stem, longest a third of the way up and dwindling to a point. Stem at the bottom.
+ */
+export const fernFrond = (color = '#3f7a2a', rib = '#8fc060'): THREE.CanvasTexture =>
+  card(32, 96, (ctx, w, h) => {
+    ctx.strokeStyle = rib;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(w / 2, h - 1);
+    ctx.lineTo(w / 2, 5);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    const pairs = 15;
+    for (let i = 0; i < pairs; i++) {
+      const t = i / pairs;
+      const y = h - 9 - t * (h - 16);
+      const len = (w / 2 - 1.5) * Math.min(1, 0.45 + t * 2.6) * (1 - t * 0.82);
+      [-1, 1].forEach((side) => {
+        ctx.beginPath();
+        ctx.ellipse(w / 2 + (side * len) / 2, y - len * 0.28, len / 2, 2.1 - t * 0.6, -side * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+    ctx.beginPath();
+    ctx.ellipse(w / 2, 6, 1.6, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+/** A patch of moss for a wall: a soft-edged irregular blob, darker at its heart, speckled with a fuzz of paler growth; clear round it. */
+export const mossPatch = (color = '#2e4a1c', edge = '#4b6f2a'): THREE.CanvasTexture =>
+  card(64, 64, (ctx, w, h) => {
+    const cx = w / 2, cy = h / 2;
+    for (let k = 0; k < 3; k++) {
+      ctx.beginPath();
+      for (let i = 0; i <= 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        const r = (w * 0.44 - k * 7) * (1 + 0.14 * Math.sin(a * 3 + k) + 0.08 * Math.sin(a * 7 + k * 2));
+        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = k === 0 ? edge : color;
+      ctx.globalAlpha = k === 0 ? 0.5 : k === 1 ? 0.8 : 1;
+      ctx.fill();
+    }
+    for (let i = 0; i < 140; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.random() * w * 0.46;
+      ctx.fillStyle = Math.random() < 0.5 ? edge : '#7a9a3a';
+      ctx.globalAlpha = 0.45;
+      ctx.fillRect(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1.5, 1.5);
+    }
+    ctx.globalAlpha = 1;
+  });
+
 /** One petal, white, lit at the edge and deeper at its base, for the material to tint: the stem end is at the bottom. */
 export const petalCard = (): THREE.CanvasTexture =>
   card(32, 48, (ctx, w, h) => {
@@ -1221,6 +1276,66 @@ export const bellSpots = (): THREE.CanvasTexture => {
   }, 1);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+};
+
+/**
+ * The skin of a foxglove bell in its own colour, two halves side by side: the left half is the
+ * outside, plain and a shade deeper toward the base; the right half is the inside, where the
+ * throat pales toward the mouth (the top of the card) and carries a dozen soft maroon freckles
+ * that thin out toward the lip. The bell's shader picks the half by which face it is drawing.
+ */
+export const bellThroat = (color: string): THREE.CanvasTexture => {
+  const base = new THREE.Color(color);
+  const deep = base.clone().multiplyScalar(0.78).getStyle();
+  const lip = base.clone().lerp(new THREE.Color('#ffffff'), 0.18).getStyle();
+  const throat = base.clone().lerp(new THREE.Color('#fbf2ea'), 0.82).getStyle();
+  const tex = canvasTexture(128, 64, (ctx, w, h) => {
+    const half = w / 2;
+    // the outside: a gradient from the deeper base to a paler lip
+    const out = ctx.createLinearGradient(0, h, 0, 0);
+    out.addColorStop(0, deep);
+    out.addColorStop(0.45, base.getStyle());
+    out.addColorStop(1, lip);
+    ctx.fillStyle = out;
+    ctx.fillRect(0, 0, half, h);
+    // the inside: the colour deep in the tube, pale from halfway to the mouth, the rim coloured again
+    const inn = ctx.createLinearGradient(0, h, 0, 0);
+    inn.addColorStop(0, deep);
+    inn.addColorStop(0.38, base.getStyle());
+    inn.addColorStop(0.58, throat);
+    inn.addColorStop(0.93, throat);
+    inn.addColorStop(1, lip);
+    ctx.fillStyle = inn;
+    ctx.fillRect(half, 0, half, h);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(half, 0, half, h);
+    ctx.clip();
+    for (let i = 0; i < 13; i++) {
+      const v = 0.56 + rnd() * 0.36;
+      const x = half + rnd() * half, y = h * (1 - v), r = 1.7 + rnd() * 1.0;
+      // fewer and fainter toward the lip; each freckle is a soft dot on a faint pale halo
+      const fade = 1 - (v - 0.56) / 0.36;
+      const a = 0.45 + fade * 0.5;
+      // drawn thrice so the pattern wraps round the bell without a seam
+      for (const dx of [-half, 0, half]) {
+        const halo = ctx.createRadialGradient(x + dx, y, 0, x + dx, y, r + 1.6);
+        halo.addColorStop(0, 'rgba(255,255,255,' + (0.3 * a).toFixed(2) + ')');
+        halo.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = halo;
+        ctx.fillRect(x + dx - r - 2, y - r - 2, r * 2 + 4, r * 2 + 4);
+        const dot = ctx.createRadialGradient(x + dx, y, 0, x + dx, y, r);
+        dot.addColorStop(0, 'rgba(96,20,52,' + a.toFixed(2) + ')');
+        dot.addColorStop(0.6, 'rgba(96,20,52,' + (a * 0.8).toFixed(2) + ')');
+        dot.addColorStop(1, 'rgba(96,20,52,0)');
+        ctx.fillStyle = dot;
+        ctx.fillRect(x + dx - r, y - r, r * 2, r * 2);
+      }
+    }
+    ctx.restore();
+  }, 1);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   return tex;
 };
 

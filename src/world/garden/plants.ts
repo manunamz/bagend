@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
 import { cylMesh, mat, mergeByMaterial, sphereMesh } from '../build';
-import { bellSpots, cabbageLeaf, floretCard, heartLeaf, ivyLeaf, leafCard, petalCard, pinnateLeaf, reedCard, roundLeaf, spikeCard } from '../textures';
+import { bellThroat, cabbageLeaf, fernFrond, floretCard, heartLeaf, ivyLeaf, leafCard, petalCard, pinnateLeaf, reedCard, roundLeaf, spikeCard } from '../textures';
 
 // The plants of the garden, each built the way it grows: bushes and hedges as clouds of leaf cards
 // over a dark heart, hydrangeas as heart-shaped leaves under mop heads of florets, hollyhocks as
 // a stalk of cupped flowers over round leaves, foxgloves as a spire of hanging bells, lavender as
 // grey spikes, cabbages as layered leaves, and reeds for the shore. Every leaf and petal is a card
-// with its stem at the card's base, so the wind can swing it about the stem.
+// with its stem at the card's base, so the wind can swing it about the stem. A plant that is merged
+// into a few meshes sways about its root instead, and then every part of it, stalk and heart and
+// petal, is given the same breeze, so a flower stays one flower in the wind.
 
 // ---------------------------------------------------------------- cards, materials and wind
 
@@ -50,7 +54,7 @@ const windy = (m: THREE.MeshStandardMaterial, swing = 0.07, rate = 1.6): THREE.M
   return m;
 };
 
-type CardKind = 'leaf' | 'round' | 'heart' | 'cabbage' | 'ivy' | 'pinnate' | 'petal' | 'floret' | 'spike' | 'reed' | 'bell';
+type CardKind = 'leaf' | 'round' | 'heart' | 'cabbage' | 'ivy' | 'pinnate' | 'fern' | 'petal' | 'floret' | 'spike' | 'reed';
 const painters: Record<CardKind, () => THREE.Texture> = {
   leaf: () => leafCard('#ffffff', '#d8e8c0'),
   round: () => roundLeaf('#ffffff', '#e0f0c8'),
@@ -58,11 +62,11 @@ const painters: Record<CardKind, () => THREE.Texture> = {
   cabbage: () => cabbageLeaf(),
   ivy: () => ivyLeaf('#ffffff', '#dcecc0'),
   pinnate: () => pinnateLeaf('#ffffff', '#d8e8b8'),
+  fern: () => fernFrond('#ffffff', '#d8e8b8'),
   petal: () => petalCard(),
   floret: () => floretCard(),
   spike: () => spikeCard(),
   reed: () => reedCard(),
-  bell: () => bellSpots(),
 };
 const textures = new Map<CardKind, THREE.Texture>();
 const texture = (kind: CardKind): THREE.Texture => {
@@ -86,6 +90,48 @@ const cardMat = (kind: CardKind, color: string, swing = 0.07, rate = 1.6): THREE
   return m;
 };
 
+const solids = new Map<string, THREE.MeshStandardMaterial>();
+/**
+ * A plain material for the solid parts of a merged plant (its stalk, the heart of a flower, its
+ * buds), given the same breeze as the cards it carries, so the stalk and its flowers and their
+ * hearts all lean together and nothing comes adrift in the wind. Cached, like the card materials.
+ */
+const solidMat = (color: string, swing = 0.07, rate = 1.6, roughness = 1): THREE.MeshStandardMaterial => {
+  const key = `${color}:${swing}:${rate}:${roughness}`;
+  let m = solids.get(key);
+  if (!m) {
+    m = windy(mat(color, { roughness }), swing, rate);
+    solids.set(key, m);
+  }
+  return m;
+};
+const STALK = '#4a7a32';
+
+/**
+ * The skin of a foxglove bell. Its colour is painted into the texture in two halves, and the
+ * fragment shader reads the plain outside on front faces and the pale freckled throat on back
+ * faces, which on a lathe are the inside of the bell. Cached by colour.
+ */
+const bellMat = (color: string): THREE.MeshStandardMaterial => {
+  const key = `bell:${color}`;
+  let m = materials.get(key);
+  if (!m) {
+    m = windy(new THREE.MeshStandardMaterial({ map: bellThroat(color), side: THREE.DoubleSide, roughness: 0.85 }));
+    const sway = m.onBeforeCompile;
+    m.onBeforeCompile = (shader, renderer) => {
+      sway(shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+      {
+        vec2 bellUv = vec2((gl_FrontFacing ? 0.01 : 0.51) + vMapUv.x * 0.48, vMapUv.y);
+        diffuseColor *= texture2D(map, bellUv);
+      }`);
+    };
+    m.customProgramCacheKey = () => 'bell';
+    materials.set(key, m);
+  }
+  return m;
+};
+
 /** A card standing on its stem: the base at the origin, growing up +y, facing +z. */
 const cardGeo = (w: number, h: number, segments = 1): THREE.PlaneGeometry => {
   const g = new THREE.PlaneGeometry(w, h, 1, segments);
@@ -102,14 +148,18 @@ const along = (dir: THREE.Vector3, spin: number, out = new THREE.Quaternion()): 
   return out.premultiply(new THREE.Quaternion().setFromAxisAngle(dir, spin));
 };
 
-/** A twig from a to b, as a thin cylinder. */
-const twig = (a: THREE.Vector3, b: THREE.Vector3, r: number, material: THREE.Material): THREE.Mesh => {
+/** The geometry of a twig from a to b: a thin tapering cylinder, already in place. */
+const twigGeo = (a: THREE.Vector3, b: THREE.Vector3, r: number): THREE.BufferGeometry => {
   const d = b.clone().sub(a);
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, d.length(), 5), material);
-  m.position.copy(a).addScaledVector(d, 0.5);
-  m.quaternion.setFromUnitVectors(UP, d.normalize());
-  return m;
+  const geo = new THREE.CylinderGeometry(r * 0.8, r, d.length(), 5);
+  const q = new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize());
+  geo.applyQuaternion(q);
+  geo.translate(a.x + d.x / 2, a.y + d.y / 2, a.z + d.z / 2);
+  return geo;
 };
+
+/** A twig from a to b, as a thin cylinder. */
+const twig = (a: THREE.Vector3, b: THREE.Vector3, r: number, material: THREE.Material): THREE.Mesh => new THREE.Mesh(twigGeo(a, b, r), material);
 
 type Card = { spin: number; scale: number; shade: number; /** when set, `dir` is the card's normal rather than its stem */ face: boolean };
 /** Writes a cloud of card instances with a per-instance shade; `fill` sets position, direction, spin, scale and shade. */
@@ -137,37 +187,105 @@ const cloud = (n: number, geo: THREE.BufferGeometry, material: THREE.Material, f
   return inst;
 };
 
-const STEM = mat('#4a7a32', { roughness: 1 });
+const STEM = mat(STALK, { roughness: 1 });
 const HEART_DARK = mat('#17300f', { roughness: 1 });
+const TWIG = mat('#4a3a22', { roughness: 1 });
+const TONED = mat('#ffffff', { roughness: 1, vertexColors: true });
+
+/**
+ * Pushes a sphere's vertices in and out by a slow noise, so it reads as a lump of growth and not
+ * a ball. The push is a function of direction alone, so the seam and the poles stay closed.
+ */
+const lumpy = (geo: THREE.BufferGeometry, amount: number, seed: number): THREE.BufferGeometry => {
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    n.set(pos.getX(i), pos.getY(i), pos.getZ(i));
+    const r = n.length();
+    if (r === 0) continue;
+    n.divideScalar(r);
+    const k = 1 + amount * (Math.sin(n.x * 4.1 + seed) * Math.cos(n.z * 3.7 - seed) + 0.7 * Math.sin(n.y * 5.3 + n.x * 2.2 + seed * 2) + 0.5 * Math.cos((n.x + n.z) * 7.1 + n.y * 4.4 + seed));
+    pos.setXYZ(i, n.x * r * k, n.y * r * k, n.z * r * k);
+  }
+  geo.computeVertexNormals();
+  return geo;
+};
+
+/** Paints a geometry one colour by vertex, for pieces that merge into a single vertex-coloured mesh. */
+const tinted = (geo: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeometry => {
+  const n = geo.getAttribute('position').count;
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.toArray(arr, i * 3);
+  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return geo;
+};
 
 // ---------------------------------------------------------------- bushes, hedges and climbers
 
 /**
- * A bush: a cloud of leaf cards over a dark heart, in three or four lumps so the outline is a
- * bush and not a ball. Leaves face outward and up, and the top ones are lit paler than the
- * ones low down in the shade.
+ * A bush: a shrub grown in several overlapping lumps, the biggest in the middle and the others
+ * set off-centre, so its outline is uneven from every side and not a ball. Each lump is a dark
+ * heart of growth with leaf cards all over its shell, the leaves bigger low down in the shade and
+ * smaller and paler at the sunny top, and a few stray twigs have got away from the clipping and
+ * stand out past the leaves with a leaf or two at their tips.
  */
 export const bush = (radius: number, color = '#3f7a2a', leaves = 140, core = true): THREE.Group => {
   const g = new THREE.Group();
-  const cy = radius * 0.7;
-  if (core) {
-    const c = sphereMesh(radius * 0.72, HEART_DARK, 0, cy, 0, 10);
-    c.scale.y = 0.8;
-    g.add(c);
+  const seed = Math.random() * 6.28;
+  const lumps: { c: THREE.Vector3; r: number }[] = [{ c: new THREE.Vector3(0, radius * 0.72, 0), r: radius * 0.78 }];
+  const extra = 3 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < extra; i++) {
+    const a = seed + (i / extra) * Math.PI * 2 + Math.random() * 0.8, d = radius * (0.25 + Math.random() * 0.45);
+    const r = radius * (0.4 + Math.random() * 0.32);
+    lumps.push({ c: new THREE.Vector3(Math.cos(a) * d, r * 0.75 + Math.random() * radius * 0.4, Math.sin(a) * d), r });
   }
+  if (core) {
+    const hearts = lumps.map((l) => lumpy(new THREE.SphereGeometry(l.r * 0.82, 10, 7), 0.12, seed + l.c.x).translate(l.c.x, l.c.y * 0.9, l.c.z));
+    const heart = new THREE.Mesh(mergeGeometries(hearts, false) ?? hearts[0], HEART_DARK);
+    heart.castShadow = true;
+    g.add(heart);
+  }
+  // the stray twigs, from inside a lump out past its leaves
+  const twigs: THREE.BufferGeometry[] = [];
+  const tips: { p: THREE.Vector3; d: THREE.Vector3 }[] = [];
+  const strays = 3 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < strays; i++) {
+    const l = lumps[Math.floor(Math.random() * lumps.length)];
+    const d = randDir();
+    d.y = Math.abs(d.y) * 0.7 + 0.25;
+    d.normalize();
+    const a = l.c.clone().addScaledVector(d, l.r * 0.45), b = l.c.clone().addScaledVector(d, l.r * (1.3 + Math.random() * 0.4));
+    twigs.push(twigGeo(a, b, Math.max(0.004, radius * 0.01)));
+    tips.push({ p: b, d });
+    tips.push({ p: a.clone().lerp(b, 0.75), d: d.clone().lerp(randDir(), 0.5).normalize() });
+  }
+  const twigMesh = new THREE.Mesh(mergeGeometries(twigs, false) ?? twigs[0], TWIG);
+  twigMesh.castShadow = true;
+  g.add(twigMesh);
   const leafSize = Math.max(0.06, radius * 0.22);
   const geo = cardGeo(leafSize, leafSize * 1.35);
-  const seed = Math.random() * 6.28;
+  const top = radius * 1.55;
   const n = new THREE.Vector3();
-  const inst = cloud(leaves, geo, cardMat('leaf', color), (_, p, dir, o) => {
-    const u = Math.random() * Math.PI * 2, v = Math.acos(1 - Math.random() * 1.7);
-    n.set(Math.sin(v) * Math.cos(u), Math.cos(v) * 0.8, Math.sin(v) * Math.sin(u)).normalize();
-    // the lumps: the radius swells and shrinks slowly round the bush
-    const lump = 0.82 + 0.18 * Math.sin(u * 3 + seed) * Math.cos(v * 2 + seed) + Math.random() * 0.12;
-    p.copy(n).multiplyScalar(radius * lump).setY(cy + n.y * radius * lump * 0.9);
-    dir.copy(n).lerp(UP, 0.3 + 0.3 * Math.max(0, n.y)).normalize();
-    o.scale = 0.75 + Math.random() * 0.55;
-    o.shade = 0.6 + 0.5 * (n.y * 0.5 + 0.5) + (Math.random() - 0.5) * 0.2;
+  const inst = cloud(leaves + tips.length, geo, cardMat('leaf', color), (i, p, dir, o) => {
+    if (i < tips.length) {
+      // a leaf at the end of a stray twig, pointing on along it
+      p.copy(tips[i].p);
+      dir.copy(tips[i].d).lerp(UP, 0.3).normalize();
+      o.scale = 0.8 + Math.random() * 0.3;
+      o.shade = 0.9 + Math.random() * 0.2;
+      return;
+    }
+    // each leaf sits on the shell of one lump, most on the big one in the middle
+    const l = lumps[Math.floor(Math.pow(Math.random(), 1.7) * lumps.length)];
+    const u = Math.random() * Math.PI * 2, v = Math.acos(1 - Math.random() * 1.75);
+    n.set(Math.sin(v) * Math.cos(u), Math.cos(v), Math.sin(v) * Math.sin(u));
+    const shell = l.r * (0.84 + Math.random() * 0.24 + 0.1 * Math.sin(u * 3 + seed) * Math.cos(v * 2 + seed));
+    p.copy(l.c).addScaledVector(n, shell);
+    if (p.y < leafSize * 0.3) p.y = leafSize * 0.3 + Math.random() * 0.04;
+    dir.copy(n).lerp(UP, 0.25 + 0.35 * Math.max(0, n.y)).normalize();
+    const h = THREE.MathUtils.clamp(p.y / top, 0, 1);
+    o.scale = (1.3 - 0.5 * h) * (0.8 + Math.random() * 0.4);
+    o.shade = 0.55 + 0.55 * h + (Math.random() - 0.5) * 0.2;
   });
   g.add(inst);
   return g;
@@ -251,14 +369,101 @@ export const ivy = (height: number, spread: number, color = '#2f6a22'): THREE.Gr
   return g;
 };
 
+/**
+ * Ferns, one clump at each spot: a crown of fronds leaning out and over from a point on the
+ * ground, the inner ones steeper, each a card the size of the clump. All the clumps are one mesh.
+ */
+export const ferns = (spots: { x: number; y: number; z: number; size: number }[], color = '#3f7a2a'): THREE.Group => {
+  const g = new THREE.Group();
+  const per = 9;
+  const n = new THREE.Vector3();
+  g.add(cloud(spots.length * per, cardGeo(0.3, 1), cardMat('fern', color, 0.05, 1.2), (i, p, dir, o) => {
+    const s = spots[Math.floor(i / per)], k = i % per;
+    const a = (k / per) * Math.PI * 2 + Math.random() * 0.6, tilt = 0.5 + Math.random() * 0.65;
+    p.set(s.x + Math.cos(a) * 0.03, s.y, s.z + Math.sin(a) * 0.03);
+    n.set(Math.cos(a) * Math.sin(tilt), Math.cos(tilt), Math.sin(a) * Math.sin(tilt));
+    dir.copy(n);
+    o.spin = (Math.random() - 0.5) * 0.5;
+    o.scale = s.size * (0.75 + Math.random() * 0.45);
+    o.shade = 0.7 + 0.35 * Math.random();
+  }));
+  return g;
+};
+
+/**
+ * Climbers over a whole front, every panel in one mesh: from the foot of each panel a few stems
+ * wander up the wall, and leaves hang off them all over the panel, narrowing toward the top.
+ * `blooms` scatters flowers of that colour over the panels, for a climbing rose. The wall faces
+ * +z; each panel's x, y, z is its foot against the wall.
+ */
+export const ivyWall = (panels: { x: number; y: number; z: number; height: number; spread: number }[], color = '#2f6a22', kind: 'ivy' | 'round' = 'ivy', blooms?: string): THREE.Group => {
+  const g = new THREE.Group();
+  const stems: THREE.BufferGeometry[] = [];
+  const counts = panels.map((p) => Math.round(p.height * p.spread * 150));
+  const total = counts.reduce((a, b) => a + b, 0);
+  panels.forEach((p) => {
+    for (let s = 0; s < 3; s++) {
+      const x0 = p.x + (s - 1) * p.spread * 0.33;
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x0, p.y, p.z + 0.02),
+        new THREE.Vector3(x0 + (Math.random() - 0.5) * p.spread * 0.4, p.y + p.height * 0.35, p.z + 0.03),
+        new THREE.Vector3(x0 * 0.7 + p.x * 0.3 + (Math.random() - 0.5) * p.spread * 0.5, p.y + p.height * 0.7, p.z + 0.03),
+        new THREE.Vector3(p.x + (Math.random() - 0.5) * p.spread * 0.6, p.y + p.height, p.z + 0.02),
+      ]);
+      stems.push(new THREE.TubeGeometry(curve, 16, 0.012, 5, false));
+    }
+  });
+  g.add(new THREE.Mesh(mergeGeometries(stems, false) ?? stems[0], TWIG));
+  const e = new THREE.Euler(), q = new THREE.Quaternion();
+  let pi = 0, left = counts[0];
+  const onWall = (p: THREE.Vector3, dir: THREE.Vector3, o: { spin: number }, pan: { x: number; y: number; z: number; height: number; spread: number }) => {
+    const t = Math.pow(Math.random(), 0.85);
+    p.set(pan.x + (Math.random() - 0.5) * pan.spread * (0.6 + 0.4 * (1 - t)), pan.y + t * pan.height, pan.z + 0.03 + Math.random() * 0.04);
+    e.set(0.3 + Math.random() * 0.6, (Math.random() - 0.5) * 1.6, 0);
+    q.setFromEuler(e);
+    dir.copy(UP).applyQuaternion(q);
+    o.spin = (Math.random() - 0.5) * 0.8;
+  };
+  g.add(cloud(total, cardGeo(0.09, 0.1), cardMat(kind, color, 0.05), (_, p, dir, o) => {
+    while (left <= 0 && pi < panels.length - 1) { pi++; left = counts[pi]; }
+    left--;
+    onWall(p, dir, o, panels[pi]);
+    o.scale = 0.75 + Math.random() * 0.6;
+    o.shade = 0.7 + Math.random() * 0.45;
+  }, false));
+  if (blooms) {
+    const per = 22;
+    const flowers = cloud(panels.length * per, cardGeo(0.07, 0.07), cardMat('floret', '#ffffff', 0.03), (i, p, dir, o) => {
+      onWall(p, dir, o, panels[Math.floor(i / per)]);
+      p.z += 0.03;
+      o.face = true;
+      dir.set((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, 1);
+      o.scale = 0.8 + Math.random() * 0.5;
+    }, false);
+    const base = new THREE.Color(blooms), c = new THREE.Color();
+    for (let i = 0; i < panels.length * per; i++) flowers.setColorAt(i, c.copy(base).lerp(new THREE.Color('#ffffff'), Math.random() * 0.35));
+    g.add(flowers);
+  }
+  return g;
+};
+
 // ---------------------------------------------------------------- flowers
 
 /** A hydrangea: a mound of heart-shaped leaves under big mop heads of four-petalled florets, blue or pink. */
 export const hydrangea = (color = '#8aa0d8'): THREE.Group => {
   const g = new THREE.Group();
-  const core = sphereMesh(0.32, HEART_DARK, 0, 0.3, 0, 10);
-  core.scale.y = 0.85;
-  g.add(core);
+  const base = new THREE.Color(color), pale = base.clone().lerp(new THREE.Color('#ffffff'), 0.4), deep = base.clone().multiplyScalar(0.7);
+  // the heads: one on top and a ring round it, each a ball of florets facing outward
+  const heads: { c: THREE.Vector3; r: number }[] = [{ c: new THREE.Vector3(0, 0.74, 0), r: 0.15 }];
+  for (let h = 0; h < 6; h++) {
+    const a = (h / 6) * Math.PI * 2 + 0.3;
+    heads.push({ c: new THREE.Vector3(Math.cos(a) * 0.3, 0.6 + Math.sin(h * 1.7) * 0.06, Math.sin(a) * 0.3), r: 0.12 + Math.random() * 0.03 });
+  }
+  // the dark heart of the bush, lumpy with growth, and a ball in the flower's deep tone under
+  // every mop head, so the heads read solid between their florets; one vertex-coloured mesh for the lot
+  const balls = [tinted(lumpy(new THREE.SphereGeometry(0.32, 12, 9), 0.14, 3).scale(1, 0.85, 1).translate(0, 0.3, 0), new THREE.Color('#17300f'))];
+  for (const h of heads) balls.push(tinted(new THREE.SphereGeometry(h.r * 0.8, 10, 8).translate(h.c.x, h.c.y, h.c.z), deep));
+  g.add(new THREE.Mesh(mergeGeometries(balls, false) ?? balls[0], TONED));
   const n = new THREE.Vector3();
   g.add(cloud(80, cardGeo(0.13, 0.15), cardMat('heart', '#3f7e2c'), (_, p, dir, o) => {
     const u = Math.random() * Math.PI * 2, v = Math.acos(1 - Math.random() * 1.5);
@@ -269,14 +474,7 @@ export const hydrangea = (color = '#8aa0d8'): THREE.Group => {
     o.scale = 0.8 + Math.random() * 0.5;
     o.shade = 0.65 + 0.45 * (n.y * 0.5 + 0.5) + (Math.random() - 0.5) * 0.2;
   }));
-  // the heads: one on top and a ring round it, each a ball of florets facing outward
-  const heads: { c: THREE.Vector3; r: number }[] = [{ c: new THREE.Vector3(0, 0.74, 0), r: 0.15 }];
-  for (let h = 0; h < 6; h++) {
-    const a = (h / 6) * Math.PI * 2 + 0.3;
-    heads.push({ c: new THREE.Vector3(Math.cos(a) * 0.3, 0.6 + Math.sin(h * 1.7) * 0.06, Math.sin(a) * 0.3), r: 0.12 + Math.random() * 0.03 });
-  }
-  const per = 44;
-  const base = new THREE.Color(color), pale = base.clone().lerp(new THREE.Color('#ffffff'), 0.4), deep = base.clone().multiplyScalar(0.7);
+  const per = 84;
   const florets = cloud(heads.length * per, cardGeo(0.055, 0.055), cardMat('floret', '#ffffff', 0.03), (i, p, dir, o) => {
     const head = heads[Math.floor(i / per)];
     const u = Math.random() * Math.PI * 2, v = Math.acos(1 - Math.random() * 1.5);
@@ -345,7 +543,8 @@ export const pot = (r = 0.14, flower = '#c8302a'): THREE.Group => {
 export const hollyhock = (color: string): THREE.Group => {
   const g = new THREE.Group();
   const h = 1.35 + Math.random() * 0.5;
-  g.add(cylMesh(0.01, 0.018, h, STEM, 0, h / 2, 0, 6));
+  const stalk = solidMat(STALK);
+  g.add(cylMesh(0.01, 0.018, h, stalk, 0, h / 2, 0, 6));
   const leafM = cardMat('round', '#4a8a34');
   const a0 = Math.random() * 6.28;
   for (let i = 0; i < 7; i++) {
@@ -353,7 +552,7 @@ export const hollyhock = (color: string): THREE.Group => {
     const size = 0.28 - i * 0.022;
     const reach = 0.05 + size * 0.3;
     const tip = new THREE.Vector3(Math.cos(a) * reach, y + 0.04, Math.sin(a) * reach);
-    g.add(twig(new THREE.Vector3(0, y - 0.01, 0), tip, 0.004, STEM));
+    g.add(twig(new THREE.Vector3(0, y - 0.01, 0), tip, 0.004, stalk));
     const leaf = new THREE.Mesh(cardGeo(size, size), leafM);
     leaf.position.copy(tip);
     // the leaf lies out from the petiole and droops at the edge
@@ -363,7 +562,8 @@ export const hollyhock = (color: string): THREE.Group => {
     g.add(leaf);
   }
   const tones = [cardMat('petal', color), cardMat('petal', new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.3).getStyle())];
-  const heart = mat('#f2d860', { roughness: 0.9 });
+  // the heart shares the petals' breeze, so it stays seated in its cup however hard the wind blows
+  const heart = solidMat('#f2d860', 0.07, 1.6, 0.9);
   const petalGeo = cardGeo(0.055, 0.064);
   let k = 0;
   for (let y = h * 0.42; y < h * 0.9; y += 0.085, k++) {
@@ -384,7 +584,7 @@ export const hollyhock = (color: string): THREE.Group => {
     flower.position.copy(out).multiplyScalar(0.02).setY(y);
     flower.quaternion.setFromUnitVectors(FWD, out);
     g.add(flower);
-    g.add(twig(new THREE.Vector3(0, y - 0.01, 0), flower.position, 0.003, STEM));
+    g.add(twig(new THREE.Vector3(0, y - 0.01, 0), flower.position, 0.003, stalk));
     // a small leaf at every node
     const leaf = new THREE.Mesh(cardGeo(0.07, 0.07), leafM);
     leaf.position.set(Math.cos(a + 1.2) * 0.012, y + 0.02, Math.sin(a + 1.2) * 0.012);
@@ -394,7 +594,7 @@ export const hollyhock = (color: string): THREE.Group => {
   // buds up to the tip, green, the top ones showing a lip of colour
   for (let y = h * 0.9; y < h + 0.02; y += 0.045, k++) {
     const a = a0 + k * 2.4;
-    const b = sphereMesh(0.011, STEM, Math.cos(a) * 0.02, y, Math.sin(a) * 0.02, 6);
+    const b = sphereMesh(0.011, stalk, Math.cos(a) * 0.02, y, Math.sin(a) * 0.02, 6);
     b.scale.y = 1.4;
     g.add(b);
     if (y < h * 0.97) g.add(sphereMesh(0.006, heart, Math.cos(a) * 0.024, y + 0.012, Math.sin(a) * 0.024, 5));
@@ -408,7 +608,7 @@ let bellProfile: THREE.LatheGeometry | null = null;
 const bellGeo = (): THREE.LatheGeometry => {
   if (!bellProfile) {
     bellProfile = new THREE.LatheGeometry([
-      new THREE.Vector2(0.06, 0), new THREE.Vector2(0.2, 0.15), new THREE.Vector2(0.3, 0.45), new THREE.Vector2(0.31, 0.75), new THREE.Vector2(0.36, 0.92), new THREE.Vector2(0.4, 1.0),
+      new THREE.Vector2(0.06, 0), new THREE.Vector2(0.2, 0.15), new THREE.Vector2(0.3, 0.45), new THREE.Vector2(0.31, 0.72), new THREE.Vector2(0.37, 0.9), new THREE.Vector2(0.45, 1.0),
     ], 9);
   }
   return bellProfile;
@@ -416,12 +616,12 @@ const bellGeo = (): THREE.LatheGeometry => {
 
 /**
  * A foxglove: a rosette of soft leaves at the foot, a spire of bells that hang from one side,
- * spotted inside, getting smaller toward the tip, and buds at the top.
+ * freckled in the throat, getting smaller toward the tip, and buds at the top.
  */
 export const foxglove = (color: string): THREE.Group => {
   const g = new THREE.Group();
   const h = 0.85 + Math.random() * 0.35;
-  g.add(cylMesh(0.007, 0.013, h, STEM, 0, h / 2, 0, 6));
+  g.add(cylMesh(0.007, 0.013, h, solidMat(STALK), 0, h / 2, 0, 6));
   const leafM = cardMat('leaf', '#5a9a44');
   const a0 = Math.random() * 6.28;
   for (let i = 0; i < 7; i++) {
@@ -438,8 +638,7 @@ export const foxglove = (color: string): THREE.Group => {
     leaf.quaternion.copy(along(new THREE.Vector3(Math.cos(a), 0.6, Math.sin(a)).normalize(), 0));
     g.add(leaf);
   }
-  const bellM = materials.get(`bell:${color}`) ?? windy(new THREE.MeshStandardMaterial({ map: texture('bell'), color, side: THREE.DoubleSide, roughness: 0.85 }));
-  materials.set(`bell:${color}`, bellM);
+  const bellM = bellMat(color);
   const geo = bellGeo();
   const side = Math.random() * Math.PI * 2;
   const n = 15 + Math.floor(Math.random() * 4);
@@ -451,8 +650,8 @@ export const foxglove = (color: string): THREE.Group => {
     const len = 0.065 - t * 0.035;
     const bell = new THREE.Mesh(geo, bellM);
     bell.scale.set(len * 0.9, len, len * 0.9);
-    // the bell hangs out and down from its node, mouth lowest
-    axis.set(Math.cos(a) * 0.75, -0.65 - t * 0.2, Math.sin(a) * 0.75).normalize();
+    // the bell hangs out and down from its node, mouth lowest, about a third of the way to straight down
+    axis.set(Math.cos(a) * 0.75, -0.42 - t * 0.15, Math.sin(a) * 0.75).normalize();
     bell.quaternion.setFromUnitVectors(UP, axis);
     bell.position.set(Math.cos(a) * 0.012, y, Math.sin(a) * 0.012);
     bell.castShadow = true;
@@ -485,7 +684,8 @@ export const foxgloveClump = (plants: { color: string; x: number; y: number; z: 
 /** A clump of lavender: a low mound of narrow grey-green leaves and a crowd of thin stems with purple spikes. */
 export const lavender = (): THREE.Group => {
   const g = new THREE.Group();
-  const grey = mat('#8fa585', { roughness: 1 });
+  // the stalks carry the spikes' breeze, so the spikes stay on their stalks
+  const grey = solidMat('#8fa585', 0.09);
   g.add(cloud(110, cardGeo(0.012, 0.07), cardMat('leaf', '#8fa585', 0.04), (_, p, dir, o) => {
     const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.2;
     p.set(Math.cos(a) * r, 0.02 + Math.random() * 0.12, Math.sin(a) * r);
@@ -555,7 +755,7 @@ export const potatoPlant = (): THREE.Group => {
     const a = a0 + s * 1.6 + Math.random() * 0.4;
     const lean = new THREE.Vector3(Math.cos(a) * 0.7, 1, Math.sin(a) * 0.7).normalize();
     const len = 0.2 + Math.random() * 0.1;
-    g.add(twig(new THREE.Vector3(0, 0, 0), lean.clone().multiplyScalar(len), 0.004, STEM));
+    g.add(twig(new THREE.Vector3(0, 0, 0), lean.clone().multiplyScalar(len), 0.004, solidMat(STALK)));
     for (let k = 0; k < 5; k++) {
       const t = 0.25 + k * 0.19;
       const leaf = new THREE.Mesh(cardGeo(0.11, 0.13), leafM);
@@ -586,40 +786,65 @@ export const lawnFlowers = (spots: THREE.Vector3[], tex: THREE.Texture): THREE.I
   return inst;
 };
 
-/** A sunflower head: a domed seed disc in a spiral, two rows of petals, nodding on its stem. */
+/**
+ * A sunflower head, facing +z: the seed disc is a flattened ball, closed front and back, so the
+ * roots of the petals are buried in its rim and it sits flush in the ring from every side; a
+ * spiral of seed bumps on its face, two rows of petal cards, and a green calyx with a ring of
+ * sepals behind. Every part shares one breeze, so the head nods as one piece with its stem.
+ */
 export const sunflowerHead = (): THREE.Group => {
   const g = new THREE.Group();
-  const disc = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), mat('#3a2410', { roughness: 1 }));
-  disc.rotation.x = Math.PI / 2;
+  const R = 0.105, dome = 0.044;
+  const disc = new THREE.Mesh(new THREE.SphereGeometry(R, 20, 12), solidMat('#3a2410'));
+  disc.scale.z = dome / R;
+  disc.castShadow = true;
   g.add(disc);
-  // the seeds, a spiral of small bumps
-  const seed = mat('#6a4a22', { roughness: 1 });
+  // the seeds, a spiral of small bumps half-sunk in the face of the disc
+  const seed = solidMat('#7a5428');
   for (let i = 0; i < 60; i++) {
-    const r = 0.1 * Math.sqrt(i / 60), a = i * 2.39996;
-    g.add(sphereMesh(0.008, seed, Math.cos(a) * r, Math.sin(a) * r, 0.045 - r * 0.25, 4));
+    const r = 0.012 + 0.083 * Math.sqrt(i / 60), a = i * 2.39996;
+    const z = dome * Math.sqrt(1 - (r / R) * (r / R)) - 0.002;
+    g.add(sphereMesh(0.0065, seed, Math.cos(a) * r, Math.sin(a) * r, z, 4));
   }
-  const petal = new THREE.MeshStandardMaterial({ color: '#f2b53a', roughness: 0.9, side: THREE.DoubleSide });
-  const petalGeo = new THREE.PlaneGeometry(0.045, 0.13);
-  petalGeo.translate(0, 0.065, 0);
+  // the petals, rooted inside the rim; the front row opens a little forward, the back row leans back
+  const petalM = cardMat('petal', '#f2b53a');
+  const petalGeo = cardGeo(0.042, 0.135);
+  const tilt = new THREE.Quaternion(), turn = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
   [0, 1].forEach((row) => {
-    const n = 14;
+    const n = 14, root = row ? 0.08 : 0.092;
+    tilt.setFromAxisAngle(X, row ? -0.14 : 0.1);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + row * (Math.PI / n);
-      const p = new THREE.Mesh(petalGeo, petal);
-      p.position.set(Math.cos(a) * (0.1 - row * 0.015), Math.sin(a) * (0.1 - row * 0.015), -0.005 - row * 0.012);
-      p.rotation.z = a - Math.PI / 2;
-      p.rotation.x = row ? -0.25 : -0.1;
+      const p = new THREE.Mesh(petalGeo, petalM);
+      p.position.set(Math.cos(a) * root, Math.sin(a) * root, row ? -0.014 : -0.004);
+      p.quaternion.copy(turn.setFromAxisAngle(Z, a - Math.PI / 2)).multiply(tilt);
       g.add(p);
     }
   });
-  return mergeByMaterial(g);
+  // the back: a calyx in the stalk's green, so it merges with the stem, and a ring of sepals in the leaves' green
+  const calyx = new THREE.Mesh(new THREE.SphereGeometry(R * 1.08, 12, 8), solidMat(STALK));
+  calyx.scale.z = 0.32;
+  calyx.position.z = -0.028;
+  g.add(calyx);
+  const sepalM = cardMat('heart', '#3f7e2c');
+  const sepalGeo = cardGeo(0.045, 0.065);
+  tilt.setFromAxisAngle(X, -0.35);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.2;
+    const sp = new THREE.Mesh(sepalGeo, sepalM);
+    sp.position.set(Math.cos(a) * 0.09, Math.sin(a) * 0.09, -0.024);
+    sp.quaternion.copy(turn.setFromAxisAngle(Z, a - Math.PI / 2)).multiply(tilt);
+    g.add(sp);
+  }
+  return breezy(mergeByMaterial(g));
 };
 
 /** A whole sunflower: a tall stem with big heart-shaped leaves alternating up it, and the head nodding at the top. */
 export const sunflower = (): THREE.Group => {
   const g = new THREE.Group();
   const h = 1.4 + Math.random() * 0.5;
-  g.add(cylMesh(0.014, 0.024, h, STEM, 0, h / 2, 0, 6));
+  const stalk = solidMat(STALK);
+  g.add(cylMesh(0.014, 0.024, h, stalk, 0, h / 2, 0, 6));
   const leafM = cardMat('heart', '#3f7e2c');
   const a0 = Math.random() * 6.28;
   for (let i = 0; i < 6; i++) {
@@ -627,7 +852,7 @@ export const sunflower = (): THREE.Group => {
     const a = a0 + i * Math.PI + (Math.random() - 0.5) * 0.6;
     const size = 0.28 - i * 0.025;
     const tip = new THREE.Vector3(Math.cos(a) * 0.07, h * t + 0.03, Math.sin(a) * 0.07);
-    g.add(twig(new THREE.Vector3(0, h * t, 0), tip, 0.005, STEM));
+    g.add(twig(new THREE.Vector3(0, h * t, 0), tip, 0.005, stalk));
     const leaf = new THREE.Mesh(cardGeo(size, size * 1.1), leafM);
     leaf.position.copy(tip);
     // the leaf reaches out and droops, the big low ones most

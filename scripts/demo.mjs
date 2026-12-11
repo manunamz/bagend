@@ -117,15 +117,15 @@ await wait(300);
 // 3. the study: a pan from the fire to the desk
 begin('study');
 await hook('teleport', -3.4, -2.3, Math.PI * 0.4, -0.02);
-await demo('caption', 'The parlour', 'a fire under its hood, two armchairs, the desk by the window');
+await demo('caption', 'The parlour', 'a fire under its hood, two armchairs, the tea table between them');
 await wait(800);
 await demo('pan', Math.PI * 0.75, -0.06, 3200);
 await wait(300);
 
 // 4. the desk and the papers
 begin('desk');
-await hook('teleport', -5.9, -2.7, Math.PI, -0.5);
-await demo('caption', 'Sit at the desk', 'and read what he left there');
+await hook('teleport', -22.5, -2.7, Math.PI, -0.5);
+await demo('caption', 'The study', 'sit at the desk and read what he left there');
 await wait(1200);
 await page.keyboard.press('KeyE');
 await wait(600);
@@ -165,7 +165,7 @@ await wait(300);
 
 // 7. the bench
 begin('bench');
-await hook('teleport', -3.4, 2.6, 0.8, 0);
+await hook('teleport', 1.6, 9.0, -0.75, 0);
 await demo('caption', 'A pipe on the bench', 'E blows a smoke ring');
 await wait(600);
 await hook('sit', 'bench');

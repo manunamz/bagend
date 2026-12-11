@@ -2,7 +2,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'tests',
-  timeout: 120_000,
+  // software rendering: one page at a time, and time for the hole to build
+  timeout: 240_000,
+  workers: 1,
   use: {
     baseURL: 'http://localhost:5520',
     // software WebGL so the hole renders in a headless browser

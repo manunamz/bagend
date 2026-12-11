@@ -29,7 +29,27 @@ export const framedPicture = (w: number, h: number, kind: 'hill' | 'water' | 'tr
   const canvas = new THREE.Mesh(new THREE.PlaneGeometry(w, h), canvasMat(painting(kind)));
   canvas.position.z = 0.018;
   g.add(canvas);
+  g.add(hangingCord(w + 0.048, h + 0.048));
   return mergeByMaterial(g);
+};
+
+/**
+ * The cord a picture hangs by: from the frame's top corners up to a nail in the wall above it,
+ * so a frame sits flat on the wall instead of floating in front of it. In the frame's own plane.
+ */
+export const hangingCord = (w: number, h: number, rise = 0.07): THREE.Group => {
+  const g = new THREE.Group();
+  const cord = mat('#5a4a36', { roughness: 1 });
+  const top = h / 2 - 0.01, nailY = h / 2 + rise;
+  for (const side of [-1, 1]) {
+    const x0 = side * (w / 2 - 0.015), len = Math.hypot(x0, nailY - top);
+    const c = cylMesh(0.0025, 0.0025, len, cord, x0 / 2, (top + nailY) / 2, 0.004, 4);
+    c.rotation.z = Math.atan2(x0, nailY - top);
+    g.add(c);
+  }
+  g.add(cylMesh(0.006, 0.006, 0.012, IRON, 0, nailY, 0.004, 6).rotateX(Math.PI / 2));
+  g.add(sphereMesh(0.007, IRON, 0, nailY, 0.01, 6));
+  return g;
 };
 
 /** A portrait in an oval brass frame: a painted hobbit bust. */
@@ -131,44 +151,66 @@ export const copperPan = (r = 0.1): THREE.Group => {
 };
 
 /**
- * A dwarf's hood hung by its point from a peg at the origin: a long cowl that leans over at
- * the top, a rolled fold round the brow, the opening facing the room with the darker lining
- * showing inside it, a cape hem below, and the hood's tail hanging down one side to a tassel.
+ * A dwarf's hood hanging limp from a peg by its point: a long cowl of wool, narrow at the top
+ * where the point flops over the peg, flaring down to the opening at the bottom where the darker
+ * lining shows, soft folds and dents down its length, and the liripipe hanging beside it to a
+ * tassel. Matte cloth all through, nothing domed or rimmed. The origin is the peg; the hood hangs
+ * below it with its back near z = 0 against the wall and its front toward +z. `length` is the
+ * drop from the peg to the opening.
  */
-export const hood = (color: string): THREE.Group => {
+export const hood = (color: string, length = 0.5, seed = 0): THREE.Group => {
   const g = new THREE.Group();
   const cloth = M.cloth(color);
-  const lining = M.cloth(shadeHex(color, 0.45));
-  // the point, bent over as it hangs from the peg
-  const point = cylMesh(0.012, 0.045, 0.14, cloth, 0, -0.06, 0.03, 8);
-  point.rotation.z = 0.35;
-  point.position.x = 0.025;
-  g.add(point);
-  // the cowl, with the rolled fold round the brow as a swell in its profile, fuller toward the
-  // shoulders, then the cape flaring to a hem
-  const body = turned([[0.04, -0.12], [0.085, -0.16], [0.1, -0.19], [0.088, -0.22], [0.105, -0.28], [0.11, -0.34], [0.1, -0.38], [0.135, -0.46], [0.15, -0.52]], cloth, 12);
-  body.scale.z = 0.5;
-  body.position.set(0, 0, 0.05);
-  g.add(body);
-  // the opening: the lining seen inside, and the cloth's edge rolled round it
-  const inside = new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), lining);
-  inside.scale.y = 1.35;
-  inside.position.set(0, -0.3, 0.1);
+  const lining = M.cloth(shadeHex(color, 0.4));
+  // the cowl: rings of a profile that flares from the point to the opening, each ring pinched into
+  // folds and dented, flattened a little against the wall, swaying slightly as it hangs
+  const profile: [number, number][] = [[0, 0.014], [0.08, 0.022], [0.18, 0.036], [0.3, 0.052], [0.44, 0.07], [0.58, 0.088], [0.72, 0.104], [0.86, 0.118], [1, 0.128]];
+  const rows = profile.length, segs = 16;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  profile.forEach(([t, r], i) => {
+    const y = -t * length;
+    const sway = 0.03 * Math.sin(t * 2.2 + seed);
+    for (let k = 0; k <= segs; k++) {
+      const a = (k / segs) * Math.PI * 2;
+      const fold = 1 + (0.1 + 0.08 * t) * Math.cos(a * 4 + i * 0.5 + seed) + 0.06 * Math.sin(a * 7 - t * 3 + seed * 2);
+      const rr = r * fold;
+      pos.push(Math.cos(a) * rr + sway, y, Math.sin(a) * rr * 0.55 + r * 0.55 + 0.012);
+      uv.push(k / segs, t);
+    }
+  });
+  for (let i = 0; i < rows - 1; i++) for (let k = 0; k < segs; k++) {
+    const a = i * (segs + 1) + k, b = a + 1, c = a + segs + 1, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const cowl = new THREE.Mesh(geo, cloth);
+  cowl.material = cloth.clone();
+  (cowl.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+  cowl.castShadow = true;
+  g.add(cowl);
+  // the opening at the bottom: the lining dark inside, tilted toward the room
+  const inside = new THREE.Mesh(new THREE.CircleGeometry(0.11, 18), lining);
+  inside.scale.set(1, 0.6, 1);
+  inside.position.set(0.0, -length + 0.015, 0.075);
+  inside.rotation.x = Math.PI / 2 - 0.5;
   g.add(inside);
-  const edge = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.013, 6, 16), cloth);
-  edge.scale.set(1, 1.35, 0.6);
-  edge.position.set(0, -0.3, 0.106);
-  g.add(edge);
-  // the tail from the point down the side, in two lengths so it hangs with a bend, and the tassel
-  const tail1 = cylMesh(0.022, 0.03, 0.26, cloth, 0.075, -0.2, 0.02, 7);
-  tail1.rotation.z = 0.18;
-  g.add(tail1);
-  const tail2 = cylMesh(0.016, 0.022, 0.28, cloth, 0.11, -0.45, 0.02, 7);
-  tail2.rotation.z = -0.06;
-  g.add(tail2);
-  const gold = mat('#c9a03a', { roughness: 0.9 });
-  g.add(cylMesh(0.012, 0.012, 0.025, gold, 0.102, -0.6, 0.02, 6));
-  g.add(cylMesh(0.014, 0.026, 0.05, gold, 0.102, -0.635, 0.02, 7));
+  // the point, flopped over the peg to the front
+  const flop = cylMesh(0.006, 0.016, 0.1, cloth, 0, 0.02, 0.05, 7);
+  flop.rotation.x = 1.25;
+  flop.rotation.z = 0.3 * Math.sin(seed + 1);
+  g.add(flop);
+  // the liripipe hanging beside the cowl from the peg, to a tassel
+  const pipe = cylMesh(0.009, 0.014, length + 0.18, cloth, 0.1 + 0.02 * Math.cos(seed), -(length + 0.18) / 2, 0.03, 7);
+  pipe.rotation.z = -0.06;
+  g.add(pipe);
+  const gold = mat('#b8923a', { roughness: 1 });
+  const tx = 0.1 + 0.02 * Math.cos(seed) + 0.06 * (length + 0.18) * 0.5;
+  g.add(cylMesh(0.01, 0.01, 0.02, gold, tx, -(length + 0.19), 0.03, 6));
+  g.add(cylMesh(0.012, 0.024, 0.045, gold, tx, -(length + 0.22), 0.03, 7));
   shadowed(g);
   return g;
 };
@@ -334,4 +376,17 @@ export const tapestry = (w = 0.5, h = 0.6): THREE.Group => {
   [-1, 1].forEach((s) => g.add(sphereMesh(0.02, DARK_WOOD, s * (w / 2 + 0.06), 0, 0.02, 8)));
   for (let i = 0; i < 5; i++) g.add(cylMesh(0.006, 0.002, 0.05, mat('#d9b24a'), -w / 2 + 0.05 + i * (w - 0.1) / 4, -h - 0.04, 0.01, 5));
   return g;
+};
+
+
+/** A small bracket clock for a mantelpiece, its hands at eleven. */
+export const mantelClock = (): THREE.Group => {
+  const clock = new THREE.Group();
+  clock.add(boxMesh(0.16, 0.24, 0.1, DARK_WOOD, 0, 0.12, 0));
+  const faceM = new THREE.Mesh(new THREE.CircleGeometry(0.06, 24), mat('#efe6cf', { roughness: 0.6 }));
+  faceM.position.set(0, 0.14, 0.052);
+  clock.add(faceM);
+  clock.add(boxMesh(0.004, 0.045, 0.004, IRON, 0, 0.16, 0.056).rotateZ(-0.5), boxMesh(0.004, 0.03, 0.004, IRON, 0.01, 0.15, 0.056).rotateZ(0.9));
+  clock.add(boxMesh(0.2, 0.03, 0.12, DARK_WOOD, 0, 0.255, 0));
+  return clock;
 };
